@@ -1,0 +1,19 @@
+---
+unneeded_packages_os:
+  - cloud-init
+  - PackageKit
+  - ModemManager
+  - postfix
+  - telnet
+  - rsh
+  - talk
+  - xinetd
+  - gcc
+  - gcc-c++
+  - make
+
+unneeded_services_os:
+  - cloud-init
+  - packagekit
+  - ModemManager
+  - postfix

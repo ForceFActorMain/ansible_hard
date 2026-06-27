@@ -1,0 +1,7 @@
+---
+clamav_packages:
+  - clamav
+  - clamav-update
+  - clamd
+clamav_services:
+  - clamd@scan

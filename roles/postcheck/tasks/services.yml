@@ -1,0 +1,26 @@
+- name: Collect running services
+  ansible.builtin.command: systemctl --type=service --state=running
+  register: running_services
+  changed_when: false
+
+- name: Save running services
+  ansible.builtin.copy:
+    dest: /root/hardening-after/running-services.after.txt
+    owner: root
+    group: root
+    mode: "0600"
+    content: "{{ running_services.stdout }}"
+
+- name: Collect enabled services
+  ansible.builtin.command: systemctl list-unit-files --type=service
+  register: enabled_services
+  changed_when: false
+
+- name: Save enabled services
+  ansible.builtin.copy:
+    dest: /root/hardening-after/services.after.txt
+    owner: root
+    group: root
+    mode: "0600"
+    content: "{{ enabled_services.stdout }}"
+...

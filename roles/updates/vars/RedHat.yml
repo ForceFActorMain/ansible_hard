@@ -1,0 +1,12 @@
+---
+base_packages:
+  - ca-certificates
+  - curl
+  - gnupg2
+  - openssh-server
+  - sudo
+  - procps-ng
+  - iproute
+  - net-tools
+  - yum-utils
+  - epel-release

@@ -1,0 +1,8 @@
+---
+mac_type: apparmor
+apparmor_packages:
+  - apparmor
+  - apparmor-utils
+  - apparmor-profiles
+  - apparmor-profiles-extra
+apparmor_service: apparmor

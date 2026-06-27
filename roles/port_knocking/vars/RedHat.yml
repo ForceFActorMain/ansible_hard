@@ -1,0 +1,5 @@
+---
+port_knocking_packages:
+  - knock-server
+port_knocking_service: knockd
+port_knocking_default_file: ""

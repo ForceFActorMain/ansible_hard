@@ -1,0 +1,36 @@
+---
+admin_user: vagrant
+admin_groups:
+  - sudo
+  - wheel
+
+ssh_port: 22
+ssh_disable_password_auth: true
+
+management_cidr: "192.168.121.0/24"
+
+firewall_allow_management_ssh: true
+
+enable_web_ports: true
+web_ports:
+  - 80
+  - 443
+
+enable_port_knocking: true
+knock_interface: "auto"
+knock_open_sequence: "7000,8000,9000"
+knock_close_sequence: "9000,8000,7000"
+knock_seq_timeout: 5
+
+remove_unneeded_packages: true
+
+mac_mode: auto
+selinux_state: enforcing
+selinux_policy: targeted
+
+backup_dir: "/root/backups"
+
+legal_banner: |
+  WARNING: Authorized access only.
+  All activity may be monitored and logged.
+  Unauthorized access is prohibited.

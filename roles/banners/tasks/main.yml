@@ -1,0 +1,17 @@
+---
+- name: Set /etc/issue
+  ansible.builtin.copy:
+    dest: /etc/issue
+    owner: root
+    group: root
+    mode: "0644"
+    content: "{{ legal_banner }}"
+
+- name: Set /etc/issue.net
+  ansible.builtin.copy:
+    dest: /etc/issue.net
+    owner: root
+    group: root
+    mode: "0644"
+    content: "{{ legal_banner }}"
+...

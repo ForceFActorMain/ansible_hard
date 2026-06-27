@@ -1,0 +1,36 @@
+---
+- name: Collect sysctl hardening values
+  ansible.builtin.shell: |
+    sysctl fs.suid_dumpable || true
+    sysctl fs.protected_hardlinks || true
+    sysctl fs.protected_symlinks || true
+    sysctl fs.protected_regular || true
+    sysctl fs.protected_fifos || true
+    sysctl kernel.randomize_va_space || true
+    sysctl kernel.dmesg_restrict || true
+    sysctl kernel.kptr_restrict || true
+    sysctl kernel.yama.ptrace_scope || true
+    sysctl kernel.perf_event_paranoid || true
+    sysctl kernel.sysrq || true
+    sysctl kernel.unprivileged_bpf_disabled || true
+    sysctl net.core.bpf_jit_harden || true
+    sysctl net.ipv4.ip_forward || true
+    sysctl net.ipv4.conf.all.accept_redirects || true
+    sysctl net.ipv4.conf.all.accept_source_route || true
+    sysctl net.ipv4.conf.all.send_redirects || true
+    sysctl net.ipv4.conf.all.rp_filter || true
+    sysctl net.ipv4.conf.all.log_martians || true
+    sysctl net.ipv4.tcp_syncookies || true
+  args:
+    executable: /bin/bash
+  register: sysctl_report
+  changed_when: false
+
+- name: Save sysctl hardening report
+  ansible.builtin.copy:
+    dest: /root/hardening-after/sysctl-hardening.after.txt
+    owner: root
+    group: root
+    mode: "0600"
+    content: "{{ sysctl_report.stdout }}"
+...

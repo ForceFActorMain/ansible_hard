@@ -1,0 +1,7 @@
+---
+clamav_packages:
+  - clamav
+  - clamav-daemon
+clamav_services:
+  - clamav-freshclam
+  - clamav-daemon

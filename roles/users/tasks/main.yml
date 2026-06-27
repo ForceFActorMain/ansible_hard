@@ -1,0 +1,29 @@
+---
+- name: Load OS-specific user variables
+  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+
+- name: Ensure admin group exists
+  ansible.builtin.group:
+    name: "{{ sudo_group_name }}"
+    state: present
+
+- name: Ensure admin user exists
+  ansible.builtin.user:
+    name: "{{ admin_user }}"
+    groups: "{{ sudo_group_name }}"
+    append: true
+    shell: /bin/bash
+    state: present
+
+- name: Harden sudoers.d permissions
+  ansible.builtin.file:
+    path: /etc/sudoers.d
+    owner: root
+    group: root
+    mode: "0750"
+    state: directory
+
+- name: Validate sudoers
+  ansible.builtin.command: visudo -c
+  changed_when: false
+...

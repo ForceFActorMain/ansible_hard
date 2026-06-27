@@ -1,0 +1,87 @@
+---
+- name: Load OS-specific update variables
+  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+###############################################################################
+# Debian-family
+###############################################################################
+
+- name: Detect system disk for GRUB
+  ansible.builtin.shell: |
+    lsblk -ndo PKNAME "$(findmnt -n -o SOURCE /)" | head -1
+  register: grub_disk
+  changed_when: false
+  when: ansible_os_family == 'Debian'
+
+- name: Configure GRUB install device
+  ansible.builtin.debconf:
+    name: grub-pc
+    question: grub-pc/install_devices
+    value: "/dev/{{ grub_disk.stdout }}"
+    vtype: multiselect
+  when:
+    - ansible_os_family == 'Debian'
+    - grub_disk.stdout != ""
+
+- name: Update apt cache on Debian-family
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_os_family == 'Debian'
+
+- name: Upgrade packages on Debian-family
+  ansible.builtin.apt:
+    upgrade: dist
+    dpkg_options: "force-confdef,force-confold"
+  when: ansible_os_family == 'Debian'
+
+- name: Repair unfinished dpkg transactions
+  ansible.builtin.command: dpkg --configure -a
+  changed_when: false
+  when: ansible_os_family == 'Debian'
+
+- name: Fix broken dependencies
+  ansible.builtin.apt:
+    state: fixed
+  when: ansible_os_family == 'Debian'
+
+###############################################################################
+# RedHat-family
+###############################################################################
+
+- name: Install EPEL repository
+  ansible.builtin.package:
+    name: epel-release
+    state: present
+  when: ansible_os_family == 'RedHat'
+
+- name: Upgrade packages on RedHat-family
+  ansible.builtin.package:
+    name: "*"
+    state: latest
+  when: ansible_os_family == 'RedHat'
+
+###############################################################################
+# Common packages
+###############################################################################
+
+- name: Install base packages
+  ansible.builtin.package:
+    name: "{{ base_packages }}"
+    state: present
+
+###############################################################################
+# Automatic updates
+###############################################################################
+
+- name: Enable unattended upgrades on Debian-family
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+  when: ansible_os_family == 'Debian'
+...

@@ -1,0 +1,10 @@
+---
+audit_packages:
+  - audit
+  - rsyslog
+  - logrotate
+  - psacct
+  - sysstat
+audit_service: auditd
+accounting_service: psacct
+rsyslog_service: rsyslog

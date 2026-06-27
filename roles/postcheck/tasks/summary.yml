@@ -1,0 +1,8 @@
+---
+- name: Show final hardening summary
+  ansible.builtin.debug:
+    msg:
+      - "Postcheck completed."
+      - "Reports saved to /root/hardening-after"
+      - "Review the generated reports to verify the hardening results."
+...

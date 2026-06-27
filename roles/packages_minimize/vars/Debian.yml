@@ -1,0 +1,28 @@
+---
+unneeded_packages_os:
+  - snapd
+  - cloud-init
+  - packagekit
+  - modemmanager
+  - multipath-tools
+  - udisks2
+  - upower
+  - postfix
+  - telnet
+  - rsh-client
+  - talk
+  - xinetd
+  - gcc
+  - g++
+  - make
+  - build-essential
+
+unneeded_services_os:
+  - snapd
+  - cloud-init
+  - packagekit
+  - ModemManager
+  - multipathd
+  - udisks2
+  - upower
+  - postfix

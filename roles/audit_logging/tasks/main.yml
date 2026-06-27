@@ -1,0 +1,55 @@
+---
+- name: Load OS-specific audit variables # загрузка переменных для конкретного семейства Linux
+  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+
+- name: Install audit and logging tools
+  ansible.builtin.package: # универсальный модуль установки пакетов
+    name: "{{ audit_packages }}" # берет список пакетов из переменных
+    state: present
+
+- name: Enable auditd
+  ansible.builtin.service:
+    name: "{{ audit_service }}"
+    state: started
+    enabled: true
+  when: (audit_service + ".service") in ansible_facts.services
+
+- name: Enable rsyslog
+  ansible.builtin.service:
+    name: "{{ rsyslog_service }}"
+    state: started
+    enabled: true
+  when: (rsyslog_service + ".service") in ansible_facts.services
+
+- name: Enable system accounting
+  ansible.builtin.service:
+    name: "{{ accounting_service }}"
+    state: started
+    enabled: true
+  when: (accounting_service + ".service") in ansible_facts.services
+
+- name: Enable persistent journald
+  ansible.builtin.file: # создание постоянного хранилища логов
+    path: /var/log/journal
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"  
+
+- name: Enable sysstat on Debian-family
+  ansible.builtin.lineinfile:
+    path: /etc/default/sysstat
+    regexp: '^ENABLED='
+    line: 'ENABLED="true"'
+    create: true
+  when: ansible_os_family == 'Debian'
+
+- name: Deploy audit rules
+  ansible.builtin.template:
+    src: hardening.rules.j2
+    dest: /etc/audit/rules.d/hardening.rules
+    owner: root
+    group: root
+    mode: "0640"
+  notify: Reload audit rules
+...

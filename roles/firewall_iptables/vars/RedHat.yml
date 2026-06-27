@@ -1,0 +1,8 @@
+---
+firewall_packages:
+  - iptables
+  - iptables-services
+firewall_save_command: service iptables save
+firewall_service_name: iptables
+firewall_conflicting_services:
+  - firewalld

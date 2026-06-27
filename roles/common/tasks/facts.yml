@@ -1,0 +1,6 @@
+---
+- name: Gather package facts
+  ansible.builtin.package_facts:
+
+- name: Gather service facts
+  ansible.builtin.service_facts:

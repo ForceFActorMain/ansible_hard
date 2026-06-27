@@ -1,0 +1,4 @@
+---
+ssh_service_name: ssh
+ssh_package_name: openssh-server
+ssh_disable_password_auth: true

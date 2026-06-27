@@ -1,0 +1,21 @@
+---
+- name: Show detected OS
+  ansible.builtin.debug:
+    msg:
+      - "Distribution: {{ ansible_distribution }}"
+      - "Version: {{ ansible_distribution_version }}"
+      - "OS family: {{ ansible_os_family }}"
+      - "Package manager: {{ ansible_pkg_mgr | default('unknown') }}"
+
+- name: Check supported OS family
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family in ['Debian', 'RedHat']
+    fail_msg: "Unsupported OS family. Supported: Debian-family and RedHat-family Linux."
+
+- name: Check init system
+  ansible.builtin.assert:
+    that:
+      - ansible_service_mgr == "systemd"
+    fail_msg: "This playbook requires systemd."
+...

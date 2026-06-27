@@ -1,0 +1,67 @@
+---
+- name: Install AIDE
+  ansible.builtin.package: # универсальный модуль установки пакетов (сам выбирает пакетный менеджер в зависимости от ОС)
+    name: aide
+    state: present
+
+- name: Configure AIDE on Debian-family
+  when: 
+    - ansible_os_family == "Debian"
+    - cmd_exists["aide"]
+  block:
+
+    - name: Check if Debian AIDE database exists
+      ansible.builtin.stat: # модуль аналогичен "ls -l"
+        path: /var/lib/aide/aide.db # проверяем файл aide.db
+      register: aide_db_debian # сохраняем результат проверки в переменную
+
+    - name: Initialize AIDE database on Debian-family # инициализация БД
+      ansible.builtin.command: aideinit # команда сканирует систему и создает эталонную базу
+      when: # условия выполнения
+        - not aide_db_debian.stat.exists # только если БД нет
+      changed_when: true # всегда помечать задачу как изменившую систему
+
+    - name: Use initialized AIDE database on Debian-family
+      ansible.builtin.copy: # переименовываем БД
+        src: /var/lib/aide/aide.db.new
+        dest: /var/lib/aide/aide.db
+        remote_src: true # копирование на удаленном сервере
+        owner: root
+        group: root
+        mode: "0600"
+      when: not aide_db_debian.stat.exists # при первом запуске
+
+- name: Configure AIDE on RedHat-family
+  when: 
+    - ansible_os_family == "RedHat"
+    - cmd_exists["aide"]
+  block:
+
+    - name: Check if RedHat AIDE database exists
+      ansible.builtin.stat:
+        path: /var/lib/aide/aide.db.gz
+      register: aide_db_redhat
+  
+    - name: Initialize AIDE database on RedHat-family
+      ansible.builtin.command: aide --init
+      when: not aide_db_redhat.stat.exists
+      changed_when: true
+
+    - name: Find initialized RedHat AIDE database
+      ansible.builtin.find:
+        paths: /var/lib/aide
+        patterns: "aide.db.new*"
+      register: aide_new_redhat
+  
+    - name: Use initialized AIDE database on RedHat-family
+      ansible.builtin.copy:
+        src: "{{ (aide_new_redhat.files | first).path }}"
+        dest: /var/lib/aide/aide.db.gz
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0600"
+      when:
+        - aide_new_redhat.files is defined
+        - aide_new_redhat.files | length > 0
+...

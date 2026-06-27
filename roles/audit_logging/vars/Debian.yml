@@ -1,0 +1,11 @@
+---
+audit_packages:
+  - auditd
+  - audispd-plugins
+  - rsyslog
+  - logrotate
+  - acct
+  - sysstat
+audit_service: auditd
+accounting_service: acct
+rsyslog_service: rsyslog

@@ -1,0 +1,9 @@
+---
+firewall_packages:
+  - iptables
+  - iptables-persistent
+  - netfilter-persistent
+firewall_save_command: netfilter-persistent save
+firewall_service_name: netfilter-persistent
+firewall_conflicting_services:
+  - ufw

@@ -1,0 +1,104 @@
+---
+- name: Load OS-specific firewall variables
+  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+
+- name: Check required firewall variables
+  ansible.builtin.assert:
+    that:
+      - ssh_port is defined
+      - management_cidr is defined
+      - enable_web_ports is defined
+      - web_ports is defined
+    fail_msg: "Firewall variables are not fully defined in group_vars/all.yml"
+
+- name: Install firewall packages
+  ansible.builtin.package:
+    name: "{{ firewall_packages }}"
+    state: present
+
+- name: Stop conflicting firewall services
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ firewall_conflicting_services }}"
+  when: item + ".service" in ansible_facts.services
+
+- name: Config firewall
+  when: cmd_exists["iptables"]
+  block:
+
+    - name: Set INPUT policy ACCEPT before changing rules
+      ansible.builtin.command: iptables -P INPUT ACCEPT
+      changed_when: true
+
+    - name: Set FORWARD policy DROP
+      ansible.builtin.command: iptables -P FORWARD DROP
+      changed_when: true
+
+    - name: Set OUTPUT policy ACCEPT
+      ansible.builtin.command: iptables -P OUTPUT ACCEPT
+      changed_when: true
+
+    - name: Flush old INPUT rules
+      ansible.builtin.command: iptables -F INPUT
+      changed_when: true
+
+    - name: Flush old FORWARD rules
+      ansible.builtin.command: iptables -F FORWARD
+      changed_when: true
+
+    - name: Allow loopback
+      ansible.builtin.command: iptables -A INPUT -i lo -j ACCEPT
+      changed_when: true
+
+    - name: Allow established and related connections
+      ansible.builtin.command: iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+      changed_when: true
+
+    - name: Allow DHCP replies
+      ansible.builtin.command: iptables -A INPUT -p udp --sport 67 --dport 68 -j ACCEPT
+      changed_when: true
+
+    - name: Allow ICMP from management network
+      ansible.builtin.command: iptables -A INPUT -p icmp -s {{ management_cidr }} -j ACCEPT
+      changed_when: true
+
+    - name: Allow SSH from management network
+      ansible.builtin.command: iptables -A INPUT -p tcp -s {{ management_cidr }} --dport {{ ssh_port }} -m comment --comment "Temporary SSH access before port knocking finalization" -j ACCEPT
+      when: firewall_allow_management_ssh | default(true) | bool
+      changed_when: true
+
+    - name: Allow web ports
+      ansible.builtin.command: iptables -A INPUT -p tcp --dport {{ item }} -j ACCEPT
+      loop: "{{ web_ports }}"
+      when: enable_web_ports | bool
+      changed_when: true
+
+    - name: Drop invalid packets
+      ansible.builtin.command: iptables -A INPUT -m conntrack --ctstate INVALID -j DROP
+      changed_when: true
+
+    - name: Set final INPUT policy DROP
+      ansible.builtin.command: iptables -P INPUT DROP
+      changed_when: true
+
+    - name: Save firewall rules
+      ansible.builtin.command: "{{ firewall_save_command }}"
+      changed_when: true
+
+    - name: Enable firewall persistence service
+      ansible.builtin.service:
+        name: "{{ firewall_service_name }}"
+        enabled: true
+
+    - name: Show final INPUT rules
+      ansible.builtin.command: iptables -L INPUT -n -v --line-numbers
+      register: firewall_result
+      changed_when: false
+
+- name: Print final INPUT rules
+  ansible.builtin.debug:
+    var: firewall_result.stdout_lines
+  when: cmd_exists["iptables"]
+...

@@ -1,0 +1,30 @@
+
+---
+- name: Collect listening ports
+  ansible.builtin.command: ss -tulpn
+  register: listening_ports
+  changed_when: false
+
+- name: Save listening ports
+  ansible.builtin.copy:
+    dest: /root/hardening-after/listening-ports.after.txt
+    owner: root
+    group: root
+    mode: "0600"
+    content: "{{ listening_ports.stdout }}"
+
+- name: Collect iptables rules
+  ansible.builtin.command: iptables-save
+  register: iptables_rules
+  changed_when: false
+  when: cmd_exists["iptables-save"]
+
+- name: Save iptables rules
+  ansible.builtin.copy:
+    dest: /root/hardening-after/iptables.after.v4
+    owner: root
+    group: root
+    mode: "0600"
+    content: "{{ iptables_rules.stdout }}"
+  when: cmd_exists["iptables-save"]
+...

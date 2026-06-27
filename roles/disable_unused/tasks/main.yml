@@ -1,0 +1,64 @@
+---
+- name: Disable unused kernel modules
+  block:
+
+    - name: Disable uncommon network protocols
+      ansible.builtin.copy:
+        dest: /etc/modprobe.d/99-disable-unused-network-protocols.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          install dccp /bin/false
+          install sctp /bin/false
+          install rds /bin/false
+          install tipc /bin/false
+
+    - name: Disable USB storage
+      ansible.builtin.copy:
+        dest: /etc/modprobe.d/99-disable-usb-storage.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          install usb-storage /bin/false
+          blacklist usb-storage
+
+    - name: Disable uncommon filesystems
+      ansible.builtin.copy:
+        dest: /etc/modprobe.d/99-disable-unused-filesystems.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          install cramfs /bin/false
+          install freevxfs /bin/false
+          install jffs2 /bin/false
+          install hfs /bin/false
+          install hfsplus /bin/false
+          install udf /bin/false
+
+    - name: Try to unload usb-storage module if loaded
+      ansible.builtin.command: modprobe -r usb-storage
+      register: unload_usb_storage
+      changed_when: unload_usb_storage.rc == 0
+      failed_when: false
+      when: cmd_exists["modprobe"]
+
+- name: Rebuild initramfs
+  block:
+
+    - name: Update initramfs on Debian-family
+      ansible.builtin.command: update-initramfs -u
+      changed_when: true
+      when:
+        - ansible_os_family == 'Debian'
+        - cmd_exists["update-initramfs"]
+    
+    - name: Regenerate initramfs on RedHat-family if dracut exists
+      ansible.builtin.command: dracut -f
+      changed_when: true
+      when:
+        - ansible_os_family == 'RedHat'
+        - cmd_exists["dracut"]
+...

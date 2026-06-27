@@ -1,0 +1,8 @@
+---
+mac_type: selinux
+selinux_packages:
+  - selinux-policy
+  - selinux-policy-targeted
+  - policycoreutils
+  - policycoreutils-python-utils
+  - libselinux-utils

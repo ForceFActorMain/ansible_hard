@@ -1,0 +1,5 @@
+---
+port_knocking_packages:
+  - knockd
+port_knocking_service: knockd
+port_knocking_default_file: /etc/default/knockd

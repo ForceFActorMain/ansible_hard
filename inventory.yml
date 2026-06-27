@@ -1,0 +1,39 @@
+---
+debian_famile:
+  hosts:
+    debian:
+      ansible_host: 192.168.121.185
+      ansible_ssh_private_key_file: /home/msn/vagrant-hardening/.vagrant/machines/debian/libvirt/private_key
+  vars:
+    ansible_user: vagrant
+
+redhat_famile:
+  hosts:
+    centos: 
+      ansible_host: 192.168.56.4
+      ansible_ssh_private_key_file: /home/msn/vagrant-hardening/.vagrant/machines/centos/libvirt/private_key
+    rocky:
+      ansible_host: 192.168.121.158
+      ansible_ssh_private_key_file: /home/msn/vagrant-hardening/.vagrant/machines/rocky/libvirt/private_key
+    alma:
+      ansible_host: 192.168.56.34
+      ansible_ssh_private_key_file: /home/msn/vagrant-hardening/.vagrant/machines/alma/libvirt/private_key
+  vars:
+    ansible_user: vagrant
+
+test_server:
+  hosts:
+    debian:
+      ansible_host: 192.168.121.196
+      ansible_ssh_private_key_file: /home/msn/vagrant-test/vagrant-hard-test/.vagrant/machines/debian/libvirt/private_key
+    rocky:
+      ansible_host: 192.168.121.51
+      ansible_ssh_private_key_file: /home/msn/vagrant-test/vagrant-hard-test/.vagrant/machines/rocky/libvirt/private_key
+  vars:
+      ansible_user: vagrant
+
+harden:
+  children:
+    debian_famile:
+    redhat_famile:
+...

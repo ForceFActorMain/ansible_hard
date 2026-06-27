@@ -1,0 +1,6 @@
+---
+- name: Gather common facts
+  ansible.builtin.import_tasks: facts.yml
+
+- name: Detect available commands
+  ansible.builtin.import_tasks: commands.yml

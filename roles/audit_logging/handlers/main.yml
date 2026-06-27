@@ -1,0 +1,5 @@
+---
+- name: Reload audit rules # перезагрузка правил auditd
+  ansible.builtin.command: augenrules --load
+  changed_when: true
+  failed_when: false

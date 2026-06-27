@@ -1,0 +1,33 @@
+---
+- name: Load OS-specific SSH variables
+  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+  
+- name: Install OpenSSH server
+  ansible.builtin.package:
+    name: "{{ ssh_package_name }}"
+    state: present
+
+- name: Ensure sshd_config.d exists
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy SSH hardening config
+  ansible.builtin.template:
+    src: 99-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/99-hardening.conf
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "sshd -t -f %s"
+  notify: Reload ssh
+
+- name: Enable SSH service
+  ansible.builtin.service:
+    name: "{{ ssh_service_name }}"
+    enabled: true
+    state: started
+...

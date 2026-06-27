@@ -1,0 +1,14 @@
+---
+base_packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - lsb-release
+  - openssh-server
+  - sudo
+  - procps
+  - iproute2
+  - net-tools
+  - unattended-upgrades
+  - apt-listchanges
+  - needrestart

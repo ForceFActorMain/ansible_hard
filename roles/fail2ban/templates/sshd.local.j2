@@ -1,0 +1,8 @@
+[sshd]
+enabled = true
+port = {{ ssh_port }}
+filter = sshd
+backend = systemd
+maxretry = 3
+findtime = 10m
+bantime = 1h

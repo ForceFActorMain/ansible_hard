@@ -1,0 +1,9 @@
+---
+- name: Apply iptables firewall only
+  hosts: "{{ target_hosts }}"
+  become: true
+  gather_facts: true
+
+  roles:
+    - precheck
+    - firewall_iptables

@@ -1,0 +1,15 @@
+[options]
+    UseSyslog
+    Interface = {{ knock_interface_effective }}
+
+[openSSH]
+    sequence    = {{ knock_open_sequence }}
+    seq_timeout = {{ knock_seq_timeout }}
+    command     = /sbin/iptables -I INPUT 1 -s %IP% -p tcp --dport {{ ssh_port }} -j ACCEPT
+    tcpflags    = syn
+
+[closeSSH]
+    sequence    = {{ knock_close_sequence }}
+    seq_timeout = {{ knock_seq_timeout }}
+    command     = /sbin/iptables -D INPUT -s %IP% -p tcp --dport {{ ssh_port }} -j ACCEPT
+    tcpflags    = syn

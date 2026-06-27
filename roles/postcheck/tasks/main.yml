@@ -1,0 +1,27 @@
+---
+- name: Create post-hardening report directory
+  ansible.builtin.file:
+    path: /root/hardening-after
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Collect package information
+  ansible.builtin.import_tasks: packages.yml
+
+- name: Collect service information
+  ansible.builtin.import_tasks: services.yml
+
+- name: Collect network information
+  ansible.builtin.import_tasks: network.yml
+
+- name: Collect security information
+  ansible.builtin.import_tasks: security.yml
+
+- name: Collect sysctl information
+  ansible.builtin.import_tasks: sysctl.yml
+
+- name: Show summary
+  ansible.builtin.import_tasks: summary.yml
+...

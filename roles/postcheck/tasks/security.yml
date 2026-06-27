@@ -1,0 +1,61 @@
+---
+- name: Collect Fail2Ban status
+  ansible.builtin.command: fail2ban-client status
+  register: fail2ban_status
+  changed_when: false
+  when: cmd_exists["fail2ban-client"]
+
+- name: Save Fail2Ban status
+  ansible.builtin.copy:
+    dest: /root/hardening-after/fail2ban-status.after.txt
+    owner: root
+    group: root
+    mode: "0600"
+    content: "{{ fail2ban_status.stdout }}"
+  when: cmd_exists["fail2ban-client"]
+
+- name: Collect AppArmor status
+  ansible.builtin.command: aa-status
+  register: apparmor_status
+  changed_when: false
+  when: cmd_exists["aa-status"]
+
+- name: Save AppArmor status
+  ansible.builtin.copy:
+    dest: /root/hardening-after/apparmor-status.after.txt
+    owner: root
+    group: root
+    mode: "0600"
+    content: "{{ apparmor_status.stdout }}"
+  when: cmd_exists["aa-status"]
+
+- name: Collect SELinux status
+  ansible.builtin.command: sestatus
+  register: selinux_status
+  changed_when: false
+  when: cmd_exists["sestatus"]
+
+- name: Save SELinux status
+  ansible.builtin.copy:
+    dest: /root/hardening-after/selinux-status.after.txt
+    owner: root
+    group: root
+    mode: "0600"
+    content: "{{ selinux_status.stdout }}"
+  when: cmd_exists["sestatus"]
+
+- name: Collect audit rules
+  ansible.builtin.command: auditctl -l
+  register: audit_rules
+  changed_when: false
+  when: cmd_exists["auditctl"]
+
+- name: Save audit rules
+  ansible.builtin.copy:
+    dest: /root/hardening-after/audit-rules.after.txt
+    owner: root
+    group: root
+    mode: "0600"
+    content: "{{ audit_rules.stdout }}"
+  when: cmd_exists["auditctl"]
+...

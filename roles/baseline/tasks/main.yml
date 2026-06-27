@@ -1,0 +1,48 @@
+---
+- name: Create baseline directory
+  ansible.builtin.file:
+    path: /root/hardening-baseline
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Save package information on Debian-family
+  when: ansible_os_family == "Debian"
+  block:
+
+    - name: Save package list before hardening on Debian-family
+      ansible.builtin.shell: dpkg -l > /root/hardening-baseline/packages.before.txt
+      changed_when: false
+      when: ansible_os_family == 'Debian'
+
+    - name: Save manual package list before hardening on Debian-family
+      ansible.builtin.shell: apt-mark showmanual | sort > /root/hardening-baseline/manual-packages.before.txt
+      changed_when: false
+      when: ansible_os_family == 'Debian'
+
+- name: Save package information on RedHat-family
+  when: ansible_os_family == "RedHat"
+  block:     
+
+    - name: Save package list before hardening on RedHat-family
+      ansible.builtin.shell: rpm -qa | sort > /root/hardening-baseline/packages.before.txt
+      changed_when: false
+
+    - name: Save package list duplicate before hardening on RedHat-family
+      ansible.builtin.shell: rpm -qa | sort > /root/hardening-baseline/manual-packages.before.txt
+      changed_when: false
+
+- name: Save running services before hardening
+  ansible.builtin.shell: systemctl --type=service --state=running > /root/hardening-baseline/running-services.before.txt
+  changed_when: false
+
+- name: Save enabled services before hardening
+  ansible.builtin.shell: systemctl list-unit-files --type=service > /root/hardening-baseline/services.before.txt
+  changed_when: false
+
+- name: Save listening ports before hardening
+  ansible.builtin.shell: ss -tulpn > /root/hardening-baseline/listening-ports.before.txt
+  changed_when: false
+  when: cmd_exists["ss"]  
+...
