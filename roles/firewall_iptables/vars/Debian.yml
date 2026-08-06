@@ -3,7 +3,10 @@ firewall_packages:
   - iptables
   - iptables-persistent
   - netfilter-persistent
+
+# Команда сохранения для Debian-систем
 firewall_save_command: netfilter-persistent save
 firewall_service_name: netfilter-persistent
+
 firewall_conflicting_services:
   - ufw

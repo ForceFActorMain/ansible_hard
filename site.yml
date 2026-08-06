@@ -15,6 +15,7 @@
     - {role: packages_minimize, tags: ["packages"]}
     - {role: firewall_iptables, tags: ["firewall"]}
     - {role: port_knocking, tags: ["portknocking"]}
+    - {role: nginx, tags: ["nginx"]}
     - {role: fail2ban, tags: ["fail2ban"]}
     - {role: mac, tags: ["mac"]}
     - {role: sysctl_hardening, tags: ["sysctl"]}

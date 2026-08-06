@@ -1,90 +1,160 @@
 ---
+# 1. Надежная загрузка переменных с явным указанием пути к папке vars внутри роли
 - name: Load OS-specific firewall variables
-  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+  ansible.builtin.include_vars:
+    file: "{{ item }}"
+  with_first_found:
+    - files:
+        - "{{ ansible_os_family }}.yml"
+        - "{{ ansible_distribution }}.yml"
+      paths:
+        - "{{ role_path }}/vars"
 
+# 2. Проверка входных параметров безопасности
 - name: Check required firewall variables
   ansible.builtin.assert:
     that:
-      - ssh_port is defined
       - management_cidr is defined
       - enable_web_ports is defined
       - web_ports is defined
     fail_msg: "Firewall variables are not fully defined in group_vars/all.yml"
 
+# 3. Интерактивная заглушка для инсталлятора Debian/Ubuntu (чтобы плейбук не зависал)
+- name: Preseed iptables-persistent answers (Debian only)
+  ansible.builtin.debconf:
+    name: iptables-persistent
+    question: "{{ item }}"
+    value: "true"
+    vtype: boolean
+  loop:
+    - iptables-persistent/autosave_v4
+    - iptables-persistent/autosave_v6
+  when: ansible_os_family == "Debian"
+
+# 4. Установка пакетов (названия берутся из Debian.yml или RedHat.yml)
 - name: Install firewall packages
   ansible.builtin.package:
     name: "{{ firewall_packages }}"
     state: present
 
+# 5. Отключение конфликтующих служб без лишних предупреждений (через модуль systemd)
 - name: Stop conflicting firewall services
-  ansible.builtin.service:
+  ansible.builtin.systemd:
     name: "{{ item }}"
     state: stopped
     enabled: false
   loop: "{{ firewall_conflicting_services }}"
   when: item + ".service" in ansible_facts.services
 
+# 6. Бэкап текущего состояния файрвола (только если утилита iptables-save работает в ОС)
+- name: Backup current firewall rules
+  ansible.builtin.shell: iptables-save > /root/iptables.backup
+  changed_when: false
+  failed_when: false
+  when: ansible_os_family == "Debian"
+
+# 7. Основной блок конфигурации правил
 - name: Config firewall
-  when: cmd_exists["iptables"]
   block:
 
-    - name: Set INPUT policy ACCEPT before changing rules
-      ansible.builtin.command: iptables -P INPUT ACCEPT
-      changed_when: true
+    # ==================== СЕКЦИЯ ДЛЯ DEBIAN / UBUNTU ====================
+    - name: Configure and apply iptables structure (Debian/Ubuntu)
+      when: ansible_os_family == "Debian"
+      block:
+        - name: Generate clean iptables rules structure
+          ansible.builtin.copy:
+            dest: /tmp/iptables.rules
+            owner: root
+            group: root
+            mode: '0600'
+            content: |
+              *filter
+              :INPUT DROP [0:0]
+              :FORWARD DROP [0:0]
+              :OUTPUT ACCEPT [0:0]
+              -A INPUT -i lo -j ACCEPT
+              -A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+              -A INPUT -p udp --sport 67 --dport 68 -j ACCEPT
+              # -A INPUT -p icmp -s {{ management_cidr }} -j ACCEPT
+              # -A INPUT -p tcp -s {{ management_cidr }} --dport 22 -j ACCEPT
+              {% if enable_web_ports | bool %}
+              {% for port in web_ports %}
+              -A INPUT -p tcp --dport {{ port }} -j ACCEPT
+              {% endfor %}
+              {% endif %}
+              -A INPUT -m conntrack --ctstate INVALID -j DROP
+              COMMIT
 
-    - name: Set FORWARD policy DROP
-      ansible.builtin.command: iptables -P FORWARD DROP
-      changed_when: true
+        - name: Apply generated iptables rules
+          ansible.builtin.shell: iptables-restore < /tmp/iptables.rules
+          changed_when: true
 
-    - name: Set OUTPUT policy ACCEPT
-      ansible.builtin.command: iptables -P OUTPUT ACCEPT
-      changed_when: true
+        - name: Remove temporary rules file
+          ansible.builtin.file:
+            path: /tmp/iptables.rules
+            state: absent
 
-    - name: Flush old INPUT rules
-      ansible.builtin.command: iptables -F INPUT
-      changed_when: true
+    # ==================== СЕКЦИЯ ДЛЯ REDHAT / ALMALINUX 10 ====================
+    - name: Configure and apply nftables structure (RedHat/AlmaLinux)
+      when: ansible_os_family == "RedHat"
+      block:
+        - name: Generate native nftables configuration file
+          ansible.builtin.copy:
+            dest: /etc/nftables/ansible-firewall.nft
+            owner: root
+            group: root
+            mode: '0600'
+            content: |
+              #!/usr/sbin/nft -f
+              flush ruleset
+              
+              table inet filter {
+                  set allowed_knockers {
+                      type ipv4_addr;
+                      flags timeout;
+                      timeout 10m
+                  }
 
-    - name: Flush old FORWARD rules
-      ansible.builtin.command: iptables -F FORWARD
-      changed_when: true
+                  chain INPUT {
+                      type filter hook input priority 0; policy drop;
+                      
+                      # Базовые правила безопасности
+                      iif "lo" accept
+                      ct state established,related accept
+                      ct state invalid drop
 
-    - name: Allow loopback
-      ansible.builtin.command: iptables -A INPUT -i lo -j ACCEPT
-      changed_when: true
+                      ip saddr @allowed_knockers tcp dport 22 accept
+                      
+                      # Разрешаем DHCP и ICMP
+                      udp sport 67 udp dport 68 accept
+                      ip saddr {{ management_cidr }} icmp type echo-request accept
+                      
+                      # Разрешаем SSH (Стандартный порт 22) из доверенной подсети
+                      # ip saddr {{ management_cidr }} tcp dport 22 accept
+                      
+                      # Разрешаем Web-порты
+                      {% if enable_web_ports | bool %}
+                      {% for port in web_ports %}
+                      tcp dport {{ port }} accept
+                      {% endfor %}
+                      {% endif %}
+                  }
+                  chain FORWARD {
+                      type filter hook forward priority 0; policy drop;
+                  }
+                  chain OUTPUT {
+                      type filter hook output priority 0; policy accept;
+                  }
+              }
 
-    - name: Allow established and related connections
-      ansible.builtin.command: iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
-      changed_when: true
+        # Атомарно импортируем правила в ядро. Никаких разрывов SSH сессии!
+        - name: Apply native nftables rules
+          ansible.builtin.shell: nft -f /etc/nftables/ansible-firewall.nft
+          changed_when: true
 
-    - name: Allow DHCP replies
-      ansible.builtin.command: iptables -A INPUT -p udp --sport 67 --dport 68 -j ACCEPT
-      changed_when: true
-
-    - name: Allow ICMP from management network
-      ansible.builtin.command: iptables -A INPUT -p icmp -s {{ management_cidr }} -j ACCEPT
-      changed_when: true
-
-    - name: Allow SSH from management network
-      ansible.builtin.command: iptables -A INPUT -p tcp -s {{ management_cidr }} --dport {{ ssh_port }} -m comment --comment "Temporary SSH access before port knocking finalization" -j ACCEPT
-      when: firewall_allow_management_ssh | default(true) | bool
-      changed_when: true
-
-    - name: Allow web ports
-      ansible.builtin.command: iptables -A INPUT -p tcp --dport {{ item }} -j ACCEPT
-      loop: "{{ web_ports }}"
-      when: enable_web_ports | bool
-      changed_when: true
-
-    - name: Drop invalid packets
-      ansible.builtin.command: iptables -A INPUT -m conntrack --ctstate INVALID -j DROP
-      changed_when: true
-
-    - name: Set final INPUT policy DROP
-      ansible.builtin.command: iptables -P INPUT DROP
-      changed_when: true
-
-    - name: Save firewall rules
-      ansible.builtin.command: "{{ firewall_save_command }}"
+    # ==================== ОБЩАЯ СЕКЦИЯ СОХРАНЕНИЯ ====================
+    - name: Save firewall rules permanently
+      ansible.builtin.shell: "{{ firewall_save_command }}"
       changed_when: true
 
     - name: Enable firewall persistence service
@@ -92,13 +162,14 @@
         name: "{{ firewall_service_name }}"
         enabled: true
 
-    - name: Show final INPUT rules
-      ansible.builtin.command: iptables -L INPUT -n -v --line-numbers
+    # Читаем статус для красивого вывода в консоль
+    - name: Show final rules
+      ansible.builtin.command: "{{ 'iptables -L INPUT -n -v' if ansible_os_family == 'Debian' else 'nft list ruleset' }}"
       register: firewall_result
       changed_when: false
 
-- name: Print final INPUT rules
+# 8. Вывод созданных правил в логи выполнения плейбука
+- name: Print final firewall state
   ansible.builtin.debug:
     var: firewall_result.stdout_lines
-  when: cmd_exists["iptables"]
 ...

@@ -1,16 +1,16 @@
 ---
-- name: Create backup directory # единая точка отката
-  ansible.builtin.file: # создается директория для хранения
+- name: Create backup directory 
+  ansible.builtin.file:
     path: "{{ backup_dir }}"
     state: directory
     owner: root
     group: root
     mode: "0700"
 
-- name: Backup /etc # создание архива все системной конфигурации
-  ansible.builtin.archive: # используется модуль archive
-    path: /etc # что архивировать
-    dest: "{{ backup_dir }}/etc-{{ ansible_facts['date_time']['date'] }}.tar.gz" # куда сохранить архив
+- name: Backup /etc
+  ansible.builtin.archive: 
+    path: /etc 
+    dest: "{{ backup_dir }}/etc-{{ ansible_facts['date_time']['date'] }}.tar.gz"
     format: gz
     owner: root
     group: root
@@ -21,12 +21,12 @@
   changed_when: true
   when: cmd_exists["iptables-save"]
 
-- name: Backup package list on Debian-family # сохранение списка пакетов
+- name: Backup package list on Debian-family
   ansible.builtin.shell: dpkg -l > "{{ backup_dir }}/packages-{{ ansible_facts['date_time']['date'] }}.txt"
   changed_when: true
   when: ansible_os_family == 'Debian'
 
-- name: Backup package list on RedHat-family # сохранение списка пакетов
+- name: Backup package list on RedHat-family
   ansible.builtin.shell: rpm -qa | sort > "{{ backup_dir }}/packages-{{ ansible_facts['date_time']['date'] }}.txt"
   changed_when: true
   when: ansible_os_family == 'RedHat'

@@ -1,77 +1,66 @@
 ---
 - name: Load OS-specific update variables
   ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
-###############################################################################
-# Debian-family
-###############################################################################
 
-- name: Detect system disk for GRUB
-  ansible.builtin.shell: |
-    lsblk -ndo PKNAME "$(findmnt -n -o SOURCE /)" | head -1
-  register: grub_disk
-  changed_when: false
-  when: ansible_os_family == 'Debian'
+- name: Debian-family 
+  when: ansible_os_family == "Debian"
+  block: 
 
-- name: Configure GRUB install device
-  ansible.builtin.debconf:
-    name: grub-pc
-    question: grub-pc/install_devices
-    value: "/dev/{{ grub_disk.stdout }}"
-    vtype: multiselect
-  when:
-    - ansible_os_family == 'Debian'
-    - grub_disk.stdout != ""
+    - name: Detect system disk for GRUB
+      ansible.builtin.shell: |
+        lsblk -ndo PKNAME "$(findmnt -n -o SOURCE /)" | head -1
+      register: grub_disk
+      changed_when: false
 
-- name: Update apt cache on Debian-family
-  ansible.builtin.apt:
-    update_cache: true
-    cache_valid_time: 3600
-  when: ansible_os_family == 'Debian'
+    - name: Configure GRUB install device
+      ansible.builtin.debconf:
+        name: grub-pc
+        question: grub-pc/install_devices
+        value: "/dev/{{ grub_disk.stdout }}"
+        vtype: multiselect
+      when: grub_disk.stdout != ""
 
-- name: Upgrade packages on Debian-family
-  ansible.builtin.apt:
-    upgrade: dist
-    dpkg_options: "force-confdef,force-confold"
-  when: ansible_os_family == 'Debian'
+    - name: Update apt cache on Debian-family
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+  
+    - name: Upgrade packages on Debian-family
+      ansible.builtin.apt:
+        upgrade: dist
+        dpkg_options: "force-confdef,force-confold"
+  
+    - name: Repair unfinished dpkg transactions
+      ansible.builtin.command: dpkg --configure -a
+      changed_when: false
+  
+    - name: Fix broken dependencies
+      ansible.builtin.apt:
+        state: fixed
 
-- name: Repair unfinished dpkg transactions
-  ansible.builtin.command: dpkg --configure -a
-  changed_when: false
-  when: ansible_os_family == 'Debian'
+- name: RedHat-family
+  when: ansible_os_family == "RedHat"
+  block: 
+    
+    - name: Enable CRB repository for AlmaLinux
+      ansible.builtin.command: dnf config-manager --set-enabled crb
+      changed_when: false
 
-- name: Fix broken dependencies
-  ansible.builtin.apt:
-    state: fixed
-  when: ansible_os_family == 'Debian'
-
-###############################################################################
-# RedHat-family
-###############################################################################
-
-- name: Install EPEL repository
-  ansible.builtin.package:
-    name: epel-release
-    state: present
-  when: ansible_os_family == 'RedHat'
-
-- name: Upgrade packages on RedHat-family
-  ansible.builtin.package:
-    name: "*"
-    state: latest
-  when: ansible_os_family == 'RedHat'
-
-###############################################################################
-# Common packages
-###############################################################################
-
+    - name: Install EPEL repository
+      ansible.builtin.package:
+        name: epel-release
+        state: present
+      
+    - name: Upgrade packages on RedHat-family
+      ansible.builtin.dnf:
+        name: "*"
+        state: latest
+        update_cache: true
+        
 - name: Install base packages
   ansible.builtin.package:
     name: "{{ base_packages }}"
     state: present
-
-###############################################################################
-# Automatic updates
-###############################################################################
 
 - name: Enable unattended upgrades on Debian-family
   ansible.builtin.copy:

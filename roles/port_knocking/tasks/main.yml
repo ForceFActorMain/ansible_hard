@@ -14,12 +14,24 @@
             if knock_interface == 'auto'
             else knock_interface
           }}
+
+    - name: Enable CRB repository on RedHat-family (Enterprise Linux 10)
+      ansible.builtin.command: dnf config-manager --set-enabled crb
+      changed_when: false
+      when: ansible_os_family == "RedHat"
+
+    - name: Install EPEL repository on RedHat-family
+      ansible.builtin.package:
+        name: epel-release
+        state: present
+      when: ansible_os_family == "RedHat"
   
     - name: Install knockd package
       ansible.builtin.package:
         name: "{{ port_knocking_packages }}"
         state: present
-  
+        update_cache: yes
+
     - name: Deploy knockd config
       ansible.builtin.template:
         src: knockd.conf.j2
@@ -27,7 +39,6 @@
         owner: root
         group: root
         mode: "0600"
-      when: enable_port_knocking | bool
       notify: Restart knockd
 
     - name: Enable knockd startup on Debian-family

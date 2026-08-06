@@ -1,8 +1,9 @@
 ---
 firewall_packages:
-  - iptables
-  - iptables-services
-firewall_save_command: service iptables save
-firewall_service_name: iptables
+  - nftables
+# Используем встроенную команду nft для выгрузки текущего набора правил в файл конфигурации
+firewall_save_command: nft list ruleset > /etc/sysconfig/nftables.conf
+firewall_service_name: nftables
 firewall_conflicting_services:
   - firewalld
+  - iptables

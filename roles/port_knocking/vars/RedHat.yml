@@ -1,5 +1,10 @@
 ---
+# Имя пакета в EPEL для Enterprise Linux — knockd
 port_knocking_packages:
   - knock-server
-port_knocking_service: knockd
+port_knocking_service: "knockd"
 port_knocking_default_file: ""
+
+# Нативные команды для nftables (добавление и удаление IP из динамического списка)
+knockd_open_command: "/usr/sbin/nft add element inet filter allowed_knockers { %IP% }"
+knockd_close_command: "/usr/sbin/nft delete element inet filter allowed_knockers { %IP% }"

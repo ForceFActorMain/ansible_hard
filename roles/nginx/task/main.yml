@@ -1,0 +1,17 @@
+---
+- name: Load OS-specific variables for Nginx
+  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+
+- name: Install Nginx package
+  ansible.builtin.package:
+    name: "{{ nginx_package }}"
+    state: present
+  become: yes
+
+- name: Ensure Nginx is started and enabled
+  ansible.builtin.service:
+    name: "{{ nginx_service }}"
+    state: started
+    enabled: true
+  become: yes
+...

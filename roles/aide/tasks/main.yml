@@ -1,6 +1,6 @@
 ---
 - name: Install AIDE
-  ansible.builtin.package: # универсальный модуль установки пакетов (сам выбирает пакетный менеджер в зависимости от ОС)
+  ansible.builtin.package: 
     name: aide
     state: present
 
@@ -11,25 +11,31 @@
   block:
 
     - name: Check if Debian AIDE database exists
-      ansible.builtin.stat: # модуль аналогичен "ls -l"
-        path: /var/lib/aide/aide.db # проверяем файл aide.db
-      register: aide_db_debian # сохраняем результат проверки в переменную
+      ansible.builtin.stat: 
+        path: /var/lib/aide/aide.db
+      register: aide_db_debian 
 
-    - name: Initialize AIDE database on Debian-family # инициализация БД
-      ansible.builtin.command: aideinit # команда сканирует систему и создает эталонную базу
-      when: # условия выполнения
-        - not aide_db_debian.stat.exists # только если БД нет
-      changed_when: true # всегда помечать задачу как изменившую систему
+    - name: Initialize AIDE database on Debian-family 
+      ansible.builtin.command: aideinit 
+      when:
+        - not aide_db_debian.stat.exists
+      changed_when: true 
+
+    - name: Find initialized Debian AIDE database
+      ansible.builtin.find:
+        paths: /var/lib/aide
+        patterns: "aide.db.new*"
+      register: aide_new_debian
 
     - name: Use initialized AIDE database on Debian-family
-      ansible.builtin.copy: # переименовываем БД
+      ansible.builtin.copy:
         src: /var/lib/aide/aide.db.new
         dest: /var/lib/aide/aide.db
-        remote_src: true # копирование на удаленном сервере
+        remote_src: true 
         owner: root
         group: root
         mode: "0600"
-      when: not aide_db_debian.stat.exists # при первом запуске
+      when: not aide_db_debian.stat.exists 
 
 - name: Configure AIDE on RedHat-family
   when: 

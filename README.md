@@ -15,7 +15,7 @@
 - baseline: сохранение состояния до hardening.
 - updates: обновление пакетов и установка базовых утилит.
 - users: проверка администратора и sudo.
-- ssh_hardening: настройка SSH на отдельном порту.
+- ssh_hardening: настройка SSH.
 - packages_minimize: удаление лишних пакетов и служб.
 - firewall_iptables: безопасная настройка iptables.
 - port_knocking: настройка knockd.

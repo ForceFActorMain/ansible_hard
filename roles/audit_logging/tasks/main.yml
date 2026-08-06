@@ -1,35 +1,46 @@
 ---
-- name: Load OS-specific audit variables # загрузка переменных для конкретного семейства Linux
-  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+- name: Load OS-specific audit variables
+  ansible.builtin.include_vars: "{{ item }}"
+  with_first_found:
+    - files:
+        - "{{ ansible_os_family }}.yml"
+        - "{{ ansible_distribution }}.yml"
+      paths:
+        - "{{ role_path }}/vars"
 
 - name: Install audit and logging tools
-  ansible.builtin.package: # универсальный модуль установки пакетов
-    name: "{{ audit_packages }}" # берет список пакетов из переменных
+  ansible.builtin.package:
+    name: "{{ audit_packages }}"
     state: present
+
+# Пересобираем факты о службах, так как мы только что установили новые пакеты,
+# и они должны появиться в словаре ansible_facts.services
+- name: Populate service facts after installation
+  ansible.builtin.service_facts:
 
 - name: Enable auditd
   ansible.builtin.service:
     name: "{{ audit_service }}"
     state: started
     enabled: true
-  when: (audit_service + ".service") in ansible_facts.services
+  when: (audit_service + ".service") in ansible_facts.services or audit_service in ansible_facts.services
 
 - name: Enable rsyslog
   ansible.builtin.service:
     name: "{{ rsyslog_service }}"
     state: started
     enabled: true
-  when: (rsyslog_service + ".service") in ansible_facts.services
+  when: (rsyslog_service + ".service") in ansible_facts.services or rsyslog_service in ansible_facts.services
 
 - name: Enable system accounting
   ansible.builtin.service:
     name: "{{ accounting_service }}"
     state: started
     enabled: true
-  when: (accounting_service + ".service") in ansible_facts.services
+  when: (accounting_service + ".service") in ansible_facts.services or accounting_service in ansible_facts.services
 
 - name: Enable persistent journald
-  ansible.builtin.file: # создание постоянного хранилища логов
+  ansible.builtin.file:
     path: /var/log/journal
     state: directory
     owner: root
@@ -43,6 +54,14 @@
     line: 'ENABLED="true"'
     create: true
   when: ansible_os_family == 'Debian'
+
+- name: Ensure audit rules directory exists
+  ansible.builtin.file:
+    path: /etc/audit/rules.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
 
 - name: Deploy audit rules
   ansible.builtin.template:
