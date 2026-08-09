@@ -1,0 +1,17 @@
+---
+# roles/disable_unused/handlers/main.yml
+
+- name: Rebuild initramfs on Debian
+  ansible.builtin.command: update-initramfs -u
+  changed_when: true
+  when:
+    - ansible_os_family == 'Debian'
+    - cmd_exists["update-initramfs"] | default(false)
+
+- name: Rebuild initramfs on RedHat
+  ansible.builtin.command: dracut -f
+  changed_when: true
+  when:
+    - ansible_os_family == 'RedHat'
+    - cmd_exists["dracut"] | default(false)
+...

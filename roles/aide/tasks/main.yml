@@ -5,9 +5,7 @@
     state: present
 
 - name: Configure AIDE on Debian-family
-  when: 
-    - ansible_os_family == "Debian"
-    - cmd_exists["aide"]
+  when: ansible_os_family == "Debian"
   block:
 
     - name: Check if Debian AIDE database exists
@@ -17,8 +15,7 @@
 
     - name: Initialize AIDE database on Debian-family 
       ansible.builtin.command: aideinit 
-      when:
-        - not aide_db_debian.stat.exists
+      when: not aide_db_debian.stat.exists
       changed_when: true 
 
     - name: Find initialized Debian AIDE database
@@ -26,21 +23,23 @@
         paths: /var/lib/aide
         patterns: "aide.db.new*"
       register: aide_new_debian
+      when: not aide_db_debian.stat.exists
 
     - name: Use initialized AIDE database on Debian-family
       ansible.builtin.copy:
-        src: /var/lib/aide/aide.db.new
+        src: "{{ (aide_new_debian.files | first).path }}"
         dest: /var/lib/aide/aide.db
         remote_src: true 
         owner: root
         group: root
         mode: "0600"
-      when: not aide_db_debian.stat.exists 
+      when: 
+        - not aide_db_debian.stat.exists
+        - aide_new_debian.files is defined
+        - aide_new_debian.files | length > 0 
 
 - name: Configure AIDE on RedHat-family
-  when: 
-    - ansible_os_family == "RedHat"
-    - cmd_exists["aide"]
+  when: ansible_os_family == "RedHat"
   block:
 
     - name: Check if RedHat AIDE database exists
@@ -58,6 +57,7 @@
         paths: /var/lib/aide
         patterns: "aide.db.new*"
       register: aide_new_redhat
+      when: not aide_db_redhat.stat.exists
   
     - name: Use initialized AIDE database on RedHat-family
       ansible.builtin.copy:
@@ -68,6 +68,7 @@
         group: root
         mode: "0600"
       when:
+        - not aide_db_redhat.stat.exists
         - aide_new_redhat.files is defined
         - aide_new_redhat.files | length > 0
 ...

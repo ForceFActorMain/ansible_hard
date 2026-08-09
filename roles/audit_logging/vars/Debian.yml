@@ -1,7 +1,6 @@
 ---
 audit_packages:
   - auditd
-  - audispd-plugins
   - rsyslog
   - logrotate
   - acct

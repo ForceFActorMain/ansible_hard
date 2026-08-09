@@ -35,13 +35,13 @@ test_server:
 test_server_1:
   hosts:
     ubuntu:
-      ansible_host: 192.168.122.219
+      ansible_host: 192.168.122.195
       ansible_user: ubuntu
       ansible_password: 191103
       ansible_become: true
       ansible_become_password: "191103"
     alma:
-      ansible_host: 192.168.122.2
+      ansible_host: 192.168.122.196
       ansible_user: alma
       ansible_password: 191103
       ansible_become: true
@@ -50,7 +50,7 @@ test_server_1:
 test_server_2:
   hosts:
     alma:
-      ansible_host: 192.168.122.2
+      ansible_host: 192.168.122.196
       ansible_user: alma
       ansible_password: 191103
       ansible_become: true

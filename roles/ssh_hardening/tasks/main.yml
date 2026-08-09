@@ -1,4 +1,12 @@
 ---
+- name: FAIL-SAFE -> Create emergency rollback cron job
+  ansible.builtin.cron:
+    name: "ANSIBLE_HARDENING_FALLBACK"
+    minute: "*/10"  # Срабатывает каждые 10 минут, если файрвол заблокирует доступ
+    job: "/usr/sbin/nft flush ruleset || /usr/sbin/iptables -F || /usr/sbin/systemctl stop firewalld"
+  tags: ["ssh", "always"]
+
+
 - name: Load OS-specific SSH variables
   ansible.builtin.include_vars: "{{ ansible_os_family }}.yml" 
 

@@ -16,17 +16,60 @@
     group: root
     mode: "0600"
 
-- name: Backup iptables rules
-  ansible.builtin.shell: iptables-save > "{{ backup_dir }}/iptables-{{ ansible_facts['date_time']['date'] }}.rules"
-  changed_when: true
-  when: cmd_exists["iptables-save"]
+# Безопасная проверка наличия iptables-save без использования внешних словарей
+- name: Check if iptables-save tool exists
+  ansible.builtin.command: which iptables-save
+  register: iptables_check
+  failed_when: false
+  changed_when: false
 
-- name: Backup package list on Debian-family
-  ansible.builtin.shell: dpkg -l > "{{ backup_dir }}/packages-{{ ansible_facts['date_time']['date'] }}.txt"
-  changed_when: true
+# Бэкап iptables через вызов команды и запись результата (без Shell)
+- name: Get current iptables rules
+  ansible.builtin.command: iptables-save
+  register: iptables_rules
+  when: iptables_check.rc == 0
+  changed_when: false
+
+- name: Save iptables rules to backup file
+  ansible.builtin.copy:
+    content: "{{ iptables_rules.stdout }}"
+    dest: "{{ backup_dir }}/iptables-{{ ansible_facts['date_time']['date'] }}.rules"
+    owner: root
+    group: root
+    mode: "0600"
+  when: 
+    - iptables_check.rc == 0
+    - iptables_rules.stdout is defined
+
+# Бэкап пакетов для Debian
+- name: Get package list on Debian-family
+  ansible.builtin.command: dpkg -l
+  register: debian_packages
+  when: ansible_os_family == 'Debian'
+  changed_when: false
+
+- name: Save Debian package list
+  ansible.builtin.copy:
+    content: "{{ debian_packages.stdout }}"
+    dest: "{{ backup_dir }}/packages-{{ ansible_facts['date_time']['date'] }}.txt"
+    owner: root
+    group: root
+    mode: "0600"
   when: ansible_os_family == 'Debian'
 
-- name: Backup package list on RedHat-family
-  ansible.builtin.shell: rpm -qa | sort > "{{ backup_dir }}/packages-{{ ansible_facts['date_time']['date'] }}.txt"
-  changed_when: true
+# Бэкап пакетов для RedHat
+- name: Get package list on RedHat-family
+  ansible.builtin.command: rpm -qa
+  register: redhat_packages
   when: ansible_os_family == 'RedHat'
+  changed_when: false
+
+- name: Save RedHat package list
+  ansible.builtin.copy:
+    content: "{{ redhat_packages.stdout | split('\n') | sort | join('\n') }}"
+    dest: "{{ backup_dir }}/packages-{{ ansible_facts['date_time']['date'] }}.txt"
+    owner: root
+    group: root
+    mode: "0600"
+  when: ansible_os_family == 'RedHat'
+...

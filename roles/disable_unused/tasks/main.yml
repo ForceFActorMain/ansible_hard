@@ -1,4 +1,6 @@
 ---
+# roles/disable_unused/tasks/main.yml
+
 - name: Disable unused kernel modules
   block:
 
@@ -13,6 +15,9 @@
           install sctp /bin/false
           install rds /bin/false
           install tipc /bin/false
+      notify:
+        - Rebuild initramfs on Debian
+        - Rebuild initramfs on RedHat
 
     - name: Disable USB storage
       ansible.builtin.copy:
@@ -23,6 +28,9 @@
         content: |
           install usb-storage /bin/false
           blacklist usb-storage
+      notify:
+        - Rebuild initramfs on Debian
+        - Rebuild initramfs on RedHat
 
     - name: Disable uncommon filesystems
       ansible.builtin.copy:
@@ -36,29 +44,15 @@
           install jffs2 /bin/false
           install hfs /bin/false
           install hfsplus /bin/false
-          install udf /bin/false
+          # Строка 'install udf /bin/false' удалена для безопасности метаданных cloud-init
+      notify:
+        - Rebuild initramfs on Debian
+        - Rebuild initramfs on RedHat
 
     - name: Try to unload usb-storage module if loaded
       ansible.builtin.command: modprobe -r usb-storage
       register: unload_usb_storage
       changed_when: unload_usb_storage.rc == 0
       failed_when: false
-      when: cmd_exists["modprobe"]
-
-- name: Rebuild initramfs
-  block:
-
-    - name: Update initramfs on Debian-family
-      ansible.builtin.command: update-initramfs -u
-      changed_when: true
-      when:
-        - ansible_os_family == 'Debian'
-        - cmd_exists["update-initramfs"]
-    
-    - name: Regenerate initramfs on RedHat-family if dracut exists
-      ansible.builtin.command: dracut -f
-      changed_when: true
-      when:
-        - ansible_os_family == 'RedHat'
-        - cmd_exists["dracut"]
+      when: cmd_exists["modprobe"] | default(false)
 ...

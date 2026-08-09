@@ -7,3 +7,5 @@ firewall_service_name: nftables
 firewall_conflicting_services:
   - firewalld
   - iptables
+  - ufw
+  - nftables

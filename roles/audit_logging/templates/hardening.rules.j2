@@ -1,12 +1,25 @@
+# Удалить все существующие правила перед загрузкой новых
+-D
+
+# Увеличить размер буфера для сообщений (важно при высокой нагрузке)
+-b 8192
+
+# Мониторинг критических файлов аутентификации
 -w /etc/passwd -p wa -k identity
 -w /etc/shadow -p wa -k identity
 -w /etc/group -p wa -k identity
 
+# Мониторинг привилегий sudo
 -w /etc/sudoers -p wa -k sudoers
 -w /etc/sudoers.d/ -p wa -k sudoers
 
+# Мониторинг конфигурации SSH
 -w /etc/ssh/sshd_config -p wa -k sshd
 -w /etc/ssh/sshd_config.d/ -p wa -k sshd
 
+# Мониторинг средств защиты
 -w /etc/fail2ban/ -p wa -k fail2ban
 -w /etc/knockd.conf -p wa -k knockd
+
+# Сделать конфигурацию неизменяемой до перезагрузки (опционально, для максимального hardening)
+# -e 2

@@ -1,8 +1,6 @@
 ---
 - name: Detect installed commands
-  ansible.builtin.shell: "command -v {{ item }}"
-  args:
-    executable: /bin/bash
+  ansible.builtin.command: "which {{ item }}"
   loop:
     - iptables
     - iptables-save
@@ -13,8 +11,6 @@
     - clamscan
     - aa-status
     - sestatus
-    - iptables-save
-    - nft
     - auditctl
     - fail2ban-client
     - aide
@@ -27,6 +23,13 @@
 
 - name: Build command availability map
   ansible.builtin.set_fact:
-    cmd_exists: "{{ cmd_exists | default({}) | combine({ item.item: item.rc == 0 }) }}"
+    cmd_exists: "{{ cmd_exists | default({}) | combine({ item.item: (item.rc == 0) }) }}"
   loop: "{{ cmd_check.results }}"
+  changed_when: false
+
+- name: Gather package facts
+  ansible.builtin.package_facts:
+
+- name: Gather service facts
+  ansible.builtin.service_facts:
 ...

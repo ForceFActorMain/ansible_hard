@@ -7,13 +7,36 @@
     name: "{{ clamav_packages }}"
     state: present
 
+- name: Configure clamd scan.conf (Remove Example directive)
+  ansible.builtin.lineinfile:
+    path: /etc/clamd.d/scan.conf
+    regexp: '^Example'
+    state: absent
+  when: ansible_os_family == "RedHat"
+
+- name: Configure clamd scan.conf (Enable LocalSocket)
+  ansible.builtin.lineinfile:
+    path: /etc/clamd.d/scan.conf
+    regexp: '^#LocalSocket '
+    line: 'LocalSocket /run/clamd.scan/clamd.sock'
+  when: ansible_os_family == "RedHat"
+
+- name: Download initial ClamAV virus definitions
+  ansible.builtin.command: freshclam
+  register: freshclam_result
+  changed_when: '"is up to date" not in freshclam_result.stdout'
+  failed_when: false 
+
+- name: Populate service facts
+  ansible.builtin.service_facts:
+
 - name: Enable ClamAV services best-effort
   ansible.builtin.service:
     name: "{{ item }}"
     state: started
     enabled: true
   loop: "{{ clamav_services }}"
-  when: item + ".service" in ansible_facts.services
+  when: ansible_facts.services is defined and (item + ".service" in ansible_facts.services)
 
 - name: Create ClamAV scan log directory
   ansible.builtin.file:
@@ -27,10 +50,10 @@
   ansible.builtin.command: clamscan --version
   register: clamav_version
   changed_when: false
-  when: cmd_exists["clamscan"]
+  when: cmd_exists is defined and cmd_exists["clamscan"]
 
 - name: Print ClamAV version
   ansible.builtin.debug:
     var: clamav_version.stdout_lines
-  when: cmd_exists["clamscan"]
+  when: cmd_exists is defined and cmd_exists["clamscan"]
 ...

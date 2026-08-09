@@ -7,42 +7,100 @@
     group: root
     mode: "0700"
 
+# Блок для Debian/Ubuntu
 - name: Save package information on Debian-family
   when: ansible_os_family == "Debian"
   block:
-
     - name: Save package list before hardening on Debian-family
-      ansible.builtin.shell: dpkg -l > /root/hardening-baseline/packages.before.txt
+      ansible.builtin.command: dpkg -l
+      register: debian_all_pkgs
       changed_when: false
-      when: ansible_os_family == 'Debian'
+
+    - name: Write Debian package list
+      ansible.builtin.copy:
+        content: "{{ debian_all_pkgs.stdout }}"
+        dest: /root/hardening-baseline/packages.before.txt
+        mode: "0600"
 
     - name: Save manual package list before hardening on Debian-family
-      ansible.builtin.shell: apt-mark showmanual | sort > /root/hardening-baseline/manual-packages.before.txt
+      ansible.builtin.command: apt-mark showmanual
+      register: debian_manual_pkgs
       changed_when: false
-      when: ansible_os_family == 'Debian'
 
+    - name: Write Debian manual package list
+      ansible.builtin.copy:
+        content: "{{ debian_manual_pkgs.stdout | split('\n') | sort | join('\n') }}"
+        dest: /root/hardening-baseline/manual-packages.before.txt
+        mode: "0600"
+
+# Блок для RedHat/Alma/Rocky
 - name: Save package information on RedHat-family
   when: ansible_os_family == "RedHat"
   block:     
-
     - name: Save package list before hardening on RedHat-family
-      ansible.builtin.shell: rpm -qa | sort > /root/hardening-baseline/packages.before.txt
+      ansible.builtin.command: rpm -qa
+      register: redhat_all_pkgs
       changed_when: false
 
-    - name: Save package list duplicate before hardening on RedHat-family
-      ansible.builtin.shell: rpm -qa | sort > /root/hardening-baseline/manual-packages.before.txt
+    - name: Write RedHat package list
+      ansible.builtin.copy:
+        content: "{{ redhat_all_pkgs.stdout | split('\n') | sort | join('\n') }}"
+        dest: /root/hardening-baseline/packages.before.txt
+        mode: "0600"
+
+    - name: Save manual package list before hardening on RedHat-family (user-installed)
+      ansible.builtin.command: dnf history userinstalled
+      register: redhat_manual_pkgs
+      failed_when: false # На случай, если dnf заменен на старый yum в совсем древних системах
       changed_when: false
 
-- name: Save running services before hardening
-  ansible.builtin.shell: systemctl --type=service --state=running > /root/hardening-baseline/running-services.before.txt
+    - name: Write RedHat manual package list
+      ansible.builtin.copy:
+        content: "{{ redhat_manual_pkgs.stdout }}"
+        dest: /root/hardening-baseline/manual-packages.before.txt
+        mode: "0600"
+      when: redhat_manual_pkgs.rc == 0
+
+# Общие системные метрики
+- name: Get running services before hardening
+  ansible.builtin.command: systemctl --type=service --state=running
+  register: running_services
   changed_when: false
 
-- name: Save enabled services before hardening
-  ansible.builtin.shell: systemctl list-unit-files --type=service > /root/hardening-baseline/services.before.txt
+- name: Write running services
+  ansible.builtin.copy:
+    content: "{{ running_services.stdout }}"
+    dest: /root/hardening-baseline/running-services.before.txt
+    mode: "0600"
+
+- name: Get enabled services before hardening
+  ansible.builtin.command: systemctl list-unit-files --type=service
+  register: unit_files
   changed_when: false
 
-- name: Save listening ports before hardening
-  ansible.builtin.shell: ss -tulpn > /root/hardening-baseline/listening-ports.before.txt
+- name: Write enabled services
+  ansible.builtin.copy:
+    content: "{{ unit_files.stdout }}"
+    dest: /root/hardening-baseline/services.before.txt
+    mode: "0600"
+
+# Безопасная проверка утилиты ss
+- name: Check if ss tool exists
+  ansible.builtin.command: which ss
+  register: ss_check
+  failed_when: false
   changed_when: false
-  when: cmd_exists["ss"]  
+
+- name: Get listening ports before hardening
+  ansible.builtin.command: ss -tulpn
+  register: listening_ports
+  when: ss_check.rc == 0
+  changed_when: false
+
+- name: Write listening ports
+  ansible.builtin.copy:
+    content: "{{ listening_ports.stdout }}"
+    dest: /root/hardening-baseline/listening-ports.before.txt
+    mode: "0600"
+  when: ss_check.rc == 0
 ...

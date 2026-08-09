@@ -14,4 +14,10 @@
     state: started
     enabled: true
   become: yes
+
+- name: FAIL-SAFE -> Remove emergency rollback cron job on success
+  ansible.builtin.cron:
+    name: "ANSIBLE_HARDENING_FALLBACK"
+    state: absent
+  tags: ["portknocking", "always"]
 ...

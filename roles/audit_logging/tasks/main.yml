@@ -3,8 +3,8 @@
   ansible.builtin.include_vars: "{{ item }}"
   with_first_found:
     - files:
-        - "{{ ansible_os_family }}.yml"
         - "{{ ansible_distribution }}.yml"
+        - "{{ ansible_os_family }}.yml"
       paths:
         - "{{ role_path }}/vars"
 
@@ -13,8 +13,6 @@
     name: "{{ audit_packages }}"
     state: present
 
-# Пересобираем факты о службах, так как мы только что установили новые пакеты,
-# и они должны появиться в словаре ansible_facts.services
 - name: Populate service facts after installation
   ansible.builtin.service_facts:
 
@@ -52,8 +50,11 @@
     path: /etc/default/sysstat
     regexp: '^ENABLED='
     line: 'ENABLED="true"'
-    create: true
-  when: ansible_os_family == 'Debian'
+    create: false
+  when: 
+    - ansible_os_family == 'Debian'
+    - "'sysstat.service' in ansible_facts.services"
+  notify: Restart sysstat 
 
 - name: Ensure audit rules directory exists
   ansible.builtin.file:

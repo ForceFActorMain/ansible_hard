@@ -3,8 +3,8 @@ admin_user: admin
 admin_groups:
   - sudo
   - wheel
-
-ssh_port: 2222
+  
+ssh_port: 22
 
 management_cidr: "192.168.122.0/24"
 

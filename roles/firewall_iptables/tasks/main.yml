@@ -5,8 +5,8 @@
     file: "{{ item }}"
   with_first_found:
     - files:
-        - "{{ ansible_os_family }}.yml"
         - "{{ ansible_distribution }}.yml"
+        - "{{ ansible_os_family }}.yml"
       paths:
         - "{{ role_path }}/vars"
 
@@ -44,6 +44,7 @@
     state: stopped
     enabled: false
   loop: "{{ firewall_conflicting_services }}"
+  failed_when: false
   when: item + ".service" in ansible_facts.services
 
 # 6. Бэкап текущего состояния файрвола (только если утилита iptables-save работает в ОС)
@@ -76,7 +77,7 @@
               -A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
               -A INPUT -p udp --sport 67 --dport 68 -j ACCEPT
               # -A INPUT -p icmp -s {{ management_cidr }} -j ACCEPT
-              # -A INPUT -p tcp -s {{ management_cidr }} --dport 22 -j ACCEPT
+              -A INPUT -p tcp -s {{ management_cidr }} --dport 22 -j ACCEPT
               {% if enable_web_ports | bool %}
               {% for port in web_ports %}
               -A INPUT -p tcp --dport {{ port }} -j ACCEPT

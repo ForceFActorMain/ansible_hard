@@ -28,3 +28,4 @@
       ansible.builtin.wait_for:
         port: "{{ new_ssh_port }}"
         timeout: 30
+...
