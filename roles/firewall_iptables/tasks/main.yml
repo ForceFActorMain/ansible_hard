@@ -128,7 +128,7 @@
                       
                       # Разрешаем DHCP и ICMP
                       udp sport 67 udp dport 68 accept
-                      ip saddr {{ management_cidr }} icmp type echo-request accept
+                      # ip saddr {{ management_cidr }} icmp type echo-request accept
                       
                       # Разрешаем SSH (Стандартный порт 22) из доверенной подсети
                       # ip saddr {{ management_cidr }} tcp dport 22 accept

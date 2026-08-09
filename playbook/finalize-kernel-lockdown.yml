@@ -11,7 +11,5 @@
           - "Load all required modules before running this playbook."
     - name: Disable future kernel module loading until reboot
       ansible.builtin.command: sysctl -w kernel.modules_disabled=1  
-      # запрещает загрузку модулей ядра
       changed_when: true 
-      # всегда считать задачу изменившейся в системе
 ...

@@ -8,9 +8,8 @@ ssh_port: 22
 
 management_cidr: "192.168.122.0/24"
 
-firewall_allow_management_ssh: true
-
 enable_web_ports: true
+
 web_ports:
   - 80
   - 443
