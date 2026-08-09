@@ -4,6 +4,9 @@ set -euo pipefail
 echo "=== iptables INPUT ==="
 sudo iptables -L INPUT -n -v --line-numbers || true
 
+echo "=== nftables ==="
+sudo nft list ruleset || true
+
 echo "=== listening ports ==="
 sudo ss -tulpn || true
 
