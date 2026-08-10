@@ -1,5 +1,4 @@
 ---
-# 1. Надежная загрузка переменных с явным указанием пути к папке vars внутри роли
 - name: Load OS-specific firewall variables
   ansible.builtin.include_vars:
     file: "{{ item }}"
@@ -10,7 +9,6 @@
       paths:
         - "{{ role_path }}/vars"
 
-# 2. Проверка входных параметров безопасности
 - name: Check required firewall variables
   ansible.builtin.assert:
     that:
@@ -19,7 +17,6 @@
       - web_ports is defined
     fail_msg: "Firewall variables are not fully defined in group_vars/all.yml"
 
-# 3. Интерактивная заглушка для инсталлятора Debian/Ubuntu (чтобы плейбук не зависал)
 - name: Preseed iptables-persistent answers (Debian only)
   ansible.builtin.debconf:
     name: iptables-persistent
@@ -31,13 +28,11 @@
     - iptables-persistent/autosave_v6
   when: ansible_os_family == "Debian"
 
-# 4. Установка пакетов (названия берутся из Debian.yml или RedHat.yml)
 - name: Install firewall packages
   ansible.builtin.package:
     name: "{{ firewall_packages }}"
     state: present
 
-# 5. Отключение конфликтующих служб без лишних предупреждений (через модуль systemd)
 - name: Stop conflicting firewall services
   ansible.builtin.systemd:
     name: "{{ item }}"
@@ -47,18 +42,15 @@
   failed_when: false
   when: item + ".service" in ansible_facts.services
 
-# 6. Бэкап текущего состояния файрвола (только если утилита iptables-save работает в ОС)
 - name: Backup current firewall rules
   ansible.builtin.shell: iptables-save > /root/iptables.backup
   changed_when: false
   failed_when: false
   when: ansible_os_family == "Debian"
 
-# 7. Основной блок конфигурации правил
 - name: Config firewall
   block:
 
-    # ==================== СЕКЦИЯ ДЛЯ DEBIAN / UBUNTU ====================
     - name: Configure and apply iptables structure (Debian/Ubuntu)
       when: ansible_os_family == "Debian"
       block:
@@ -95,7 +87,6 @@
             path: /tmp/iptables.rules
             state: absent
 
-    # ==================== СЕКЦИЯ ДЛЯ REDHAT / ALMALINUX 10 ====================
     - name: Configure and apply nftables structure (RedHat/AlmaLinux)
       when: ansible_os_family == "RedHat"
       block:
@@ -148,12 +139,10 @@
                   }
               }
 
-        # Атомарно импортируем правила в ядро. Никаких разрывов SSH сессии!
         - name: Apply native nftables rules
           ansible.builtin.shell: nft -f /etc/nftables/ansible-firewall.nft
           changed_when: true
 
-    # ==================== ОБЩАЯ СЕКЦИЯ СОХРАНЕНИЯ ====================
     - name: Save firewall rules permanently
       ansible.builtin.shell: "{{ firewall_save_command }}"
       changed_when: true
@@ -163,13 +152,11 @@
         name: "{{ firewall_service_name }}"
         enabled: true
 
-    # Читаем статус для красивого вывода в консоль
     - name: Show final rules
       ansible.builtin.command: "{{ 'iptables -L INPUT -n -v' if ansible_os_family == 'Debian' else 'nft list ruleset' }}"
       register: firewall_result
       changed_when: false
 
-# 8. Вывод созданных правил в логи выполнения плейбука
 - name: Print final firewall state
   ansible.builtin.debug:
     var: firewall_result.stdout_lines

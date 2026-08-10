@@ -4,3 +4,4 @@
     name: "{{ fail2ban_service }}"
     state: restarted
   failed_when: false
+...

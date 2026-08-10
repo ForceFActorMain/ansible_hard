@@ -6,14 +6,12 @@
   ansible.builtin.package:
     name: "{{ nginx_package }}"
     state: present
-  become: yes
 
 - name: Ensure Nginx is started and enabled
   ansible.builtin.service:
     name: "{{ nginx_service }}"
     state: started
     enabled: true
-  become: yes
 
 - name: FAIL-SAFE -> Remove emergency rollback cron job on success
   ansible.builtin.cron:

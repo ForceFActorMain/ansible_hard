@@ -7,7 +7,6 @@
     group: root
     mode: "0700"
 
-# Блок для Debian/Ubuntu
 - name: Save package information on Debian-family
   when: ansible_os_family == "Debian"
   block:
@@ -33,7 +32,6 @@
         dest: /root/hardening-baseline/manual-packages.before.txt
         mode: "0600"
 
-# Блок для RedHat/Alma/Rocky
 - name: Save package information on RedHat-family
   when: ansible_os_family == "RedHat"
   block:     
@@ -61,7 +59,6 @@
         mode: "0600"
       when: redhat_manual_pkgs.rc == 0
 
-# Общие системные метрики
 - name: Get running services before hardening
   ansible.builtin.command: systemctl --type=service --state=running
   register: running_services

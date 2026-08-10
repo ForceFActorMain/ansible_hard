@@ -6,3 +6,4 @@ selinux_packages:
   - policycoreutils
   - policycoreutils-python-utils
   - libselinux-utils
+...

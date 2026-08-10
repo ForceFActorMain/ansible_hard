@@ -3,5 +3,4 @@
   ansible.builtin.service:
     name: "{{ port_knocking_service }}"
     state: restarted
-#  failed_when: false
 ...

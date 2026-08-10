@@ -43,3 +43,4 @@
   ansible.builtin.command: fail2ban-client -t
   changed_when: false
   when: cmd_exists["fail2ban-client"]
+...

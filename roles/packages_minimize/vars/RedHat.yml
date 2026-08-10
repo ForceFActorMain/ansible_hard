@@ -17,3 +17,4 @@ unneeded_services_os:
   - packagekit
   - ModemManager
   - postfix
+...

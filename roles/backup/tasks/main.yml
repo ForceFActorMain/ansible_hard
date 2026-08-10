@@ -16,14 +16,12 @@
     group: root
     mode: "0600"
 
-# Безопасная проверка наличия iptables-save без использования внешних словарей
 - name: Check if iptables-save tool exists
   ansible.builtin.command: which iptables-save
   register: iptables_check
   failed_when: false
   changed_when: false
 
-# Бэкап iptables через вызов команды и запись результата (без Shell)
 - name: Get current iptables rules
   ansible.builtin.command: iptables-save
   register: iptables_rules
@@ -41,7 +39,6 @@
     - iptables_check.rc == 0
     - iptables_rules.stdout is defined
 
-# Бэкап пакетов для Debian
 - name: Get package list on Debian-family
   ansible.builtin.command: dpkg -l
   register: debian_packages
@@ -57,7 +54,6 @@
     mode: "0600"
   when: ansible_os_family == 'Debian'
 
-# Бэкап пакетов для RedHat
 - name: Get package list on RedHat-family
   ansible.builtin.command: rpm -qa
   register: redhat_packages

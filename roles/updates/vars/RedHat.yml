@@ -10,3 +10,4 @@ base_packages:
   - net-tools
   - yum-utils
   - epel-release
+...

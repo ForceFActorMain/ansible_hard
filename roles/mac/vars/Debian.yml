@@ -6,3 +6,4 @@ apparmor_packages:
   - apparmor-profiles
   - apparmor-profiles-extra
 apparmor_service: apparmor
+...
