@@ -1,0 +1,128 @@
+---
+- name: Run isolated negative checks on an explicitly selected lab VM
+  hosts: "{{ host_targets }}"
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Require explicit lab mode
+      ansible.builtin.assert:
+        that:
+          - lab_tests | default(false) | bool
+          - ansible_facts.virtualization_role == 'guest'
+
+    - name: Create isolated lab workspace
+      ansible.builtin.tempfile:
+        state: directory
+        path: /var/tmp
+        prefix: hardening-lab-
+      register: lab_workspace
+
+    - name: Exercise scanners and MAC without accepting a new production baseline
+      block:
+        - name: Write standard harmless EICAR antivirus test file
+          ansible.builtin.copy:
+            dest: "{{ lab_workspace.path }}/eicar.txt"
+            mode: '0600'
+            content: 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
+
+        - name: Scan the EICAR file
+          ansible.builtin.command:
+            argv: [clamscan, "{{ lab_workspace.path }}/eicar.txt"]
+          register: eicar_scan
+          changed_when: false
+          failed_when: eicar_scan.rc != 1 or 'FOUND' not in eicar_scan.stdout
+
+        - name: Create integrity probe
+          ansible.builtin.copy:
+            dest: "{{ lab_workspace.path }}/probe"
+            content: "original\n"
+            mode: '0600'
+
+        - name: Configure independent AIDE test database
+          ansible.builtin.copy:
+            dest: "{{ lab_workspace.path }}/aide.conf"
+            mode: '0600'
+            content: |
+              database_in=file:{{ lab_workspace.path }}/aide.db
+              database_out=file:{{ lab_workspace.path }}/aide.db.new
+              gzip_dbout=no
+              {{ lab_workspace.path }}/probe$ p+u+g+s+sha256
+
+        - name: Initialize independent test baseline
+          ansible.builtin.command:
+            argv: [aide, "--config={{ lab_workspace.path }}/aide.conf", --init]
+          changed_when: true
+
+        - name: Activate only the test baseline
+          ansible.builtin.copy:
+            src: "{{ lab_workspace.path }}/aide.db.new"
+            dest: "{{ lab_workspace.path }}/aide.db"
+            remote_src: true
+            mode: '0600'
+
+        - name: Alter the integrity probe
+          ansible.builtin.copy:
+            dest: "{{ lab_workspace.path }}/probe"
+            content: "modified\n"
+            mode: '0600'
+
+        - name: Require AIDE to detect the changed file
+          ansible.builtin.command:
+            argv: [aide, "--config={{ lab_workspace.path }}/aide.conf", --check]
+          register: aide_probe
+          changed_when: false
+          failed_when: aide_probe.rc != 4
+
+        - name: Deploy temporary AppArmor negative-test profile
+          ansible.builtin.copy:
+            dest: "{{ lab_workspace.path }}/apparmor-profile"
+            mode: '0600'
+            content: |
+              profile hardening-lab-cat flags=(attach_disconnected) {
+                /usr/bin/cat rix,
+                /lib/** mr,
+                /lib64/** mr,
+                /usr/lib/** mr,
+                /etc/ld.so.cache r,
+                /dev/null rw,
+                deny {{ lab_workspace.path }}/probe r,
+              }
+          when: ansible_facts.os_family == 'Debian'
+
+        - name: Load temporary AppArmor profile
+          ansible.builtin.command:
+            argv: [apparmor_parser, -r, "{{ lab_workspace.path }}/apparmor-profile"]
+          register: lab_profile_load
+          changed_when: true
+          when: ansible_facts.os_family == 'Debian'
+
+        - name: Verify probe is readable without the test profile
+          ansible.builtin.command:
+            argv: [/usr/bin/cat, "{{ lab_workspace.path }}/probe"]
+          changed_when: false
+
+        - name: Require AppArmor to deny the same read
+          ansible.builtin.command:
+            argv: [aa-exec, -p, hardening-lab-cat, --, /usr/bin/cat, "{{ lab_workspace.path }}/probe"]
+          environment:
+            LC_ALL: C
+          register: mac_probe
+          changed_when: false
+          failed_when: mac_probe.rc != 1 or 'Permission denied' not in mac_probe.stderr or lab_workspace.path not in mac_probe.stderr
+          when: ansible_facts.os_family == 'Debian'
+
+        - name: Report SELinux negative-test scope
+          ansible.builtin.debug:
+            msg: "SKIP: a service-specific SELinux denial test requires the deployed workload/domain; health verifies enforcing and configured process domains."
+          when: ansible_facts.os_family == 'RedHat'
+      always:
+        - name: Unload temporary AppArmor profile
+          ansible.builtin.command:
+            argv: [apparmor_parser, -R, "{{ lab_workspace.path }}/apparmor-profile"]
+          changed_when: true
+          when: ansible_facts.os_family == 'Debian' and lab_profile_load is defined and lab_profile_load.rc | default(1) == 0
+
+        - name: Remove lab workspace
+          ansible.builtin.file:
+            path: "{{ lab_workspace.path }}"
+            state: absent

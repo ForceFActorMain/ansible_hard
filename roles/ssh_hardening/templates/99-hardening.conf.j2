@@ -1,6 +1,8 @@
 # Managed by Ansible.
 PermitRootLogin no
-PasswordAuthentication yes
+PasswordAuthentication {{ 'no' if ssh_disable_password_auth | bool else 'yes' }}
+PermitEmptyPasswords no
+Banner /etc/issue.net
 KbdInteractiveAuthentication no
 PubkeyAuthentication yes
 

@@ -3,6 +3,6 @@
   ansible.builtin.debug:
     msg:
       - "Postcheck completed."
-      - "Reports saved to /root/hardening-after"
+      - "Reports saved to {{ hardening_after_dir }}"
       - "Review the generated reports to verify the hardening results."
 ...

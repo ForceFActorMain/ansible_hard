@@ -1,74 +1,94 @@
 ---
+- name: Apply pending configuration before integrity baseline
+  ansible.builtin.meta: flush_handlers
+
 - name: Install AIDE
-  ansible.builtin.package: 
+  ansible.builtin.package:
     name: aide
     state: present
 
-- name: Configure AIDE on Debian-family
-  when: ansible_os_family == "Debian"
+- name: Exclude generated runtime evidence from Debian integrity baseline
+  ansible.builtin.copy:
+    dest: /etc/aide/aide.conf.d/99_hardening_runtime
+    mode: '0644'
+    content: |
+      !/root/hardening-runs
+      !/root/hardening-ssh-.*
+      !/root/hardening-firewall-.*
+      !/root/hardening-lab-.*
+      !{{ backup_dir | regex_escape }}
+      !/var/lib/linux-hardening
+  register: aide_exclusions
+  when: ansible_facts.os_family == 'Debian'
+
+- name: Rebuild generated Debian AIDE configuration without accepting file changes
+  ansible.builtin.command: update-aide.conf
+  changed_when: true
+  when: ansible_facts.os_family == 'Debian' and aide_exclusions.changed
+
+- name: Exclude generated runtime evidence from RedHat integrity baseline
+  ansible.builtin.blockinfile:
+    path: /etc/aide.conf
+    marker: '# {mark} LINUX HARDENING RUNTIME EXCLUSIONS'
+    block: |
+      !/root/hardening-runs
+      !/root/hardening-ssh-.*
+      !/root/hardening-firewall-.*
+      !/root/hardening-lab-.*
+      !{{ backup_dir | regex_escape }}
+      !/var/lib/linux-hardening
+  when: ansible_facts.os_family == 'RedHat'
+
+- name: Select distribution AIDE database
+  ansible.builtin.set_fact:
+    aide_database: "{{ '/var/lib/aide/aide.db' if ansible_facts.os_family == 'Debian' else '/var/lib/aide/aide.db.gz' }}"
+
+- name: Check existing integrity baseline
+  ansible.builtin.stat:
+    path: "{{ aide_database }}"
+  register: aide_existing
+
+- name: Initialize missing AIDE baseline
+  when:
+    - not aide_existing.stat.exists
+    - not ansible_check_mode
   block:
-
-    - name: Check if Debian AIDE database exists
-      ansible.builtin.stat: 
-        path: /var/lib/aide/aide.db
-      register: aide_db_debian 
-
-    - name: Initialize AIDE database on Debian-family 
-      ansible.builtin.command: aideinit 
-      when: not aide_db_debian.stat.exists
-      changed_when: true 
-
-    - name: Find initialized Debian AIDE database
-      ansible.builtin.find:
-        paths: /var/lib/aide
-        patterns: "aide.db.new*"
-      register: aide_new_debian
-      when: not aide_db_debian.stat.exists
-
-    - name: Use initialized AIDE database on Debian-family
-      ansible.builtin.copy:
-        src: "{{ (aide_new_debian.files | first).path }}"
-        dest: /var/lib/aide/aide.db
-        remote_src: true 
-        owner: root
-        group: root
-        mode: "0600"
-      when: 
-        - not aide_db_debian.stat.exists
-        - aide_new_debian.files is defined
-        - aide_new_debian.files | length > 0 
-
-- name: Configure AIDE on RedHat-family
-  when: ansible_os_family == "RedHat"
-  block:
-
-    - name: Check if RedHat AIDE database exists
-      ansible.builtin.stat:
-        path: /var/lib/aide/aide.db.gz
-      register: aide_db_redhat
-  
-    - name: Initialize AIDE database on RedHat-family
-      ansible.builtin.command: aide --init
-      when: not aide_db_redhat.stat.exists
+    - name: Initialize Debian database without interactive prompts
+      ansible.builtin.command:
+        cmd: aideinit --yes --force --database /var/lib/aide/aide.db --output /var/lib/aide/aide.db.new
       changed_when: true
+      when: ansible_facts.os_family == 'Debian'
 
-    - name: Find initialized RedHat AIDE database
-      ansible.builtin.find:
-        paths: /var/lib/aide
-        patterns: "aide.db.new*"
-      register: aide_new_redhat
-      when: not aide_db_redhat.stat.exists
-  
-    - name: Use initialized AIDE database on RedHat-family
+    - name: Initialize RedHat database
+      ansible.builtin.command: aide --init
+      changed_when: true
+      when: ansible_facts.os_family == 'RedHat'
+
+    - name: Activate exact RedHat database
       ansible.builtin.copy:
-        src: "{{ (aide_new_redhat.files | first).path }}"
-        dest: /var/lib/aide/aide.db.gz
+        src: /var/lib/aide/aide.db.new.gz
+        dest: "{{ aide_database }}"
         remote_src: true
         owner: root
         group: root
         mode: "0600"
-      when:
-        - not aide_db_redhat.stat.exists
-        - aide_new_redhat.files is defined
-        - aide_new_redhat.files | length > 0
-...
+      when: ansible_facts.os_family == 'RedHat'
+
+    - name: Verify initialized database
+      ansible.builtin.stat:
+        path: "{{ aide_database }}"
+      register: aide_initialized
+
+    - name: Require a nonempty integrity baseline
+      ansible.builtin.assert:
+        that:
+          - aide_initialized.stat.exists
+          - aide_initialized.stat.size | default(0) > 0
+
+- name: Protect the integrity baseline
+  ansible.builtin.file:
+    path: "{{ aide_database }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: not ansible_check_mode

@@ -1,19 +1,25 @@
 ---
-- name: FAIL-SAFE -> Create emergency rollback cron job
-  ansible.builtin.cron:
-    name: "ANSIBLE_HARDENING_FALLBACK"
-    minute: "*/10"  # Срабатывает каждые 10 минут, если файрвол заблокирует доступ
-    job: "/usr/sbin/nft flush ruleset || /usr/sbin/iptables -F || /usr/sbin/systemctl stop firewalld"
-  tags: ["ssh", "always"]
-
-
 - name: Load OS-specific SSH variables
-  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml" 
+  ansible.builtin.include_vars: "{{ ansible_facts.os_family }}.yml"
+
+- name: Require existing non-root access and an unchanged SSH port
+  ansible.builtin.assert:
+    that:
+      - ansible_user is defined
+      - ansible_user != 'root'
+      - ssh_port | int == ansible_port | default(22) | int
+    fail_msg: "Use an existing non-root sudo account. Set ssh_port and ansible_port to the current port; port migration is a separate operation."
 
 - name: Install OpenSSH server
   ansible.builtin.package:
     name: "{{ ssh_package_name }}"
     state: present
+
+- name: Ensure SSH service is enabled
+  ansible.builtin.service:
+    name: "{{ ssh_service_name }}"
+    enabled: true
+    state: started
 
 - name: Ensure sshd_config.d exists
   ansible.builtin.file:
@@ -23,23 +29,116 @@
     group: root
     mode: "0755"
 
-- name: Deploy SSH hardening config
-  ansible.builtin.template:
-    src: 99-hardening.conf.j2
-    dest: /etc/ssh/sshd_config.d/99-hardening.conf
-    owner: root
-    group: root
-    mode: "0600"
-    backup: true
-    validate: "{{ sshd_binary | default('/usr/sbin/sshd') }} -t -f %s"
-  notify: Reload ssh
+- name: Apply and verify SSH with timed recovery
+  when: not ansible_check_mode
+  block:
+    - name: Create private SSH recovery directory
+      ansible.builtin.tempfile:
+        state: directory
+        path: /root
+        prefix: hardening-ssh-
+      register: ssh_recovery
 
-- name: Apply SSH configuration immediately
-  ansible.builtin.meta: flush_handlers
+    - name: Save current SSH configuration
+      ansible.builtin.command:
+        cmd: "cp -a /etc/ssh/sshd_config /etc/ssh/sshd_config.d {{ ssh_recovery.path }}"
+      changed_when: true
 
-- name: Ensure SSH service is enabled
-  ansible.builtin.service:
-    name: "{{ ssh_service_name }}"
-    enabled: true
-    state: started
-...
+    - name: Write SSH recovery script
+      ansible.builtin.copy:
+        dest: "{{ ssh_recovery.path }}/restore.sh"
+        mode: "0700"
+        content: |
+          #!/bin/sh
+          set -eu
+          cp -a {{ ssh_recovery.path }}/sshd_config /etc/ssh/sshd_config
+          rm -f /etc/ssh/sshd_config.d/99-hardening.conf
+          cp -a {{ ssh_recovery.path }}/sshd_config.d/. /etc/ssh/sshd_config.d/
+          /usr/sbin/sshd -t
+          systemctl reload {{ ssh_service_name }}
+          touch {{ ssh_recovery.path }}/rolled-back
+
+    - name: Arm one-shot SSH recovery
+      ansible.builtin.command:
+        cmd: >-
+          systemd-run --unit={{ ssh_recovery.path | basename }} --on-active=120s
+          /bin/sh {{ ssh_recovery.path }}/restore.sh
+      changed_when: true
+
+    - name: Deploy SSH hardening config
+      ansible.builtin.template:
+        src: 99-hardening.conf.j2
+        dest: /etc/ssh/sshd_config.d/99-hardening.conf
+        owner: root
+        group: root
+        mode: "0600"
+      register: ssh_dropin
+
+    - name: Read hardening settings before vendor defaults and Match blocks
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        insertbefore: BOF
+        line: Include /etc/ssh/sshd_config.d/99-hardening.conf
+      register: ssh_include
+
+    - name: Validate complete SSH configuration
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+
+    - name: Read effective SSH settings
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: ssh_effective
+      changed_when: false
+
+    - name: Verify effective SSH authentication and port
+      ansible.builtin.assert:
+        that:
+          - "'permitrootlogin no' in ssh_effective.stdout_lines"
+          - "('passwordauthentication ' ~ ('no' if ssh_disable_password_auth | bool else 'yes')) in ssh_effective.stdout_lines"
+          - "('port ' ~ (ssh_port | string)) in ssh_effective.stdout_lines"
+
+    - name: Reload validated SSH configuration
+      ansible.builtin.service:
+        name: "{{ ssh_service_name }}"
+        state: reloaded
+      when: ssh_dropin.changed or ssh_include.changed
+
+    - name: Close the existing SSH connection
+      ansible.builtin.meta: reset_connection
+
+    - name: Verify a fresh authenticated connection
+      ansible.builtin.wait_for_connection:
+        timeout: 45
+        connect_timeout: 5
+
+    - name: Verify privilege escalation still works
+      ansible.builtin.command: id -u
+      register: ssh_become_check
+      changed_when: false
+      failed_when: ssh_become_check.stdout != '0'
+
+    - name: Cancel SSH recovery after verification
+      ansible.builtin.command:
+        cmd: "systemctl stop {{ ssh_recovery.path | basename }}.timer"
+      changed_when: true
+
+    - name: Verify recovery service is not running
+      ansible.builtin.command:
+        cmd: "systemctl show {{ ssh_recovery.path | basename }}.service --property=ActiveState --value"
+      register: ssh_recovery_state
+      changed_when: false
+      failed_when: ssh_recovery_state.stdout != 'inactive'
+
+    - name: Check that recovery did not already run
+      ansible.builtin.stat:
+        path: "{{ ssh_recovery.path }}/rolled-back"
+      register: ssh_rolled_back
+
+    - name: Require verified SSH configuration without recovery
+      ansible.builtin.assert:
+        that: not ssh_rolled_back.stat.exists
+
+- name: Explain SSH check-mode limitation
+  ansible.builtin.debug:
+    msg: "SSH transaction and reconnect checks require a real run on a disposable VM; they are skipped in check mode."
+  when: ansible_check_mode

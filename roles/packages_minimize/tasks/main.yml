@@ -1,6 +1,6 @@
 ---
 - name: Load OS-specific package minimization variables
-  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+  ansible.builtin.include_vars: "{{ ansible_facts.os_family }}.yml"
 
 - name: Stop and disable unneeded services
   ansible.builtin.service:
@@ -8,7 +8,9 @@
     state: stopped
     enabled: false
   loop: "{{ unneeded_services_os }}"
-  when: item + '.service' in ansible_facts.services
+  when:
+    - remove_unneeded_packages | bool
+    - item + '.service' in ansible_facts.services
 
 - name: Remove unneeded packages
   ansible.builtin.package:
@@ -17,7 +19,9 @@
   when: remove_unneeded_packages | bool
 
 - name: Cleanup Debian packages
-  when: ansible_os_family == 'Debian'
+  when:
+    - ansible_facts.os_family == 'Debian'
+    - remove_unneeded_packages | bool
   block:
 
     - name: Autoremove unused packages on Debian-family

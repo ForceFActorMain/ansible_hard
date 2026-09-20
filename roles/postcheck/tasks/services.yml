@@ -5,7 +5,7 @@
 
 - name: Save running services
   ansible.builtin.copy:
-    dest: /root/hardening-after/running-services.after.txt
+    dest: "{{ hardening_after_dir }}/running-services.after.txt"
     owner: root
     group: root
     mode: "0600"
@@ -18,7 +18,7 @@
 
 - name: Save enabled services
   ansible.builtin.copy:
-    dest: /root/hardening-after/services.after.txt
+    dest: "{{ hardening_after_dir }}/services.after.txt"
     owner: root
     group: root
     mode: "0600"

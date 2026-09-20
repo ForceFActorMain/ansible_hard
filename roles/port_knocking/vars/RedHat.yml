@@ -5,5 +5,5 @@ port_knocking_packages:
 port_knocking_service: "knockd"
 port_knocking_default_file: ""
 
-knockd_open_command: "/usr/sbin/nft add element inet filter allowed_knockers { %IP% }"
-knockd_close_command: "/usr/sbin/nft delete element inet filter allowed_knockers { %IP% }"
+knockd_open_command: "/usr/sbin/nft add element inet hardening allowed_knockers { %IP% }"
+knockd_close_command: "/usr/sbin/nft delete element inet hardening allowed_knockers { %IP% }"

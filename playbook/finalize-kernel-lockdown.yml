@@ -10,6 +10,6 @@
           - "This enables kernel.modules_disabled=1 until reboot."
           - "Load all required modules before running this playbook."
     - name: Disable future kernel module loading until reboot
-      ansible.builtin.command: sysctl -w kernel.modules_disabled=1  
-      changed_when: true 
+      ansible.builtin.command: sysctl -w kernel.modules_disabled=1
+      changed_when: true
 ...

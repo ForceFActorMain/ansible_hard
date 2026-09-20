@@ -1,6 +1,6 @@
 ---
 - name: Load OS-specific MAC variables
-  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+  ansible.builtin.include_vars: "{{ ansible_facts.os_family }}.yml"
 
 - name: Configure AppArmor
   when: mac_type == "apparmor"
@@ -22,8 +22,7 @@
     - name: Check AppArmor status
       ansible.builtin.command: aa-status
       changed_when: false
-      when:
-        - cmd_exists["aa-status"]
+      when: not ansible_check_mode
 
 - name: Configure SELinux
   when: mac_type == "selinux"
@@ -46,20 +45,32 @@
         regexp: '^SELINUXTYPE='
         line: "SELINUXTYPE={{ selinux_policy }}"
 
-    - name: Try to set SELinux runtime mode
-      ansible.builtin.command: "setenforce {{ '1' if selinux_state == 'enforcing' else '0' }}"
-      changed_when: true
+    - name: Read current SELinux mode
+      ansible.builtin.command: getenforce
+      register: selinux_runtime
+      changed_when: false
+
+    - name: Require SELinux to be enabled in the running kernel
+      ansible.builtin.assert:
+        that:
+          - selinux_state in ['enforcing', 'permissive']
+          - selinux_runtime.stdout != 'Disabled'
+        fail_msg: "SELinux is disabled or the requested mode is invalid. Configure relabeling and reboot before rerunning."
 
     - name: Set SELinux runtime mode
       ansible.builtin.command:
         cmd: "setenforce {{ '1' if selinux_state == 'enforcing' else '0' }}"
       changed_when: true
-      when:
-        - cmd_exists["setenforce"]
+      when: selinux_runtime.stdout | lower != selinux_state
 
     - name: Check SELinux status
       ansible.builtin.command: sestatus
       changed_when: false
-      when:
-        - cmd_exists["sestatus"]
-...
+      when: not ansible_check_mode
+
+- name: Deploy explicitly supplied application AppArmor profiles
+  ansible.builtin.include_tasks: apparmor-profile.yml
+  loop: "{{ mac_apparmor_profiles }}"
+  loop_control:
+    loop_var: application_profile
+  when: ansible_facts.os_family == 'Debian'

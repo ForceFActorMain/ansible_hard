@@ -3,8 +3,8 @@
   ansible.builtin.include_vars: "{{ item }}"
   with_first_found:
     - files:
-        - "{{ ansible_distribution }}.yml"
-        - "{{ ansible_os_family }}.yml"
+        - "{{ ansible_facts.distribution }}.yml"
+        - "{{ ansible_facts.os_family }}.yml"
       paths:
         - "{{ role_path }}/vars"
 
@@ -42,8 +42,13 @@
     path: /var/log/journal
     state: directory
     owner: root
-    group: root
-    mode: "0755"  
+    group: systemd-journal
+    mode: "2755"
+
+- name: Flush journal to persistent storage
+  ansible.builtin.command: journalctl --flush
+  changed_when: false
+  when: not ansible_check_mode
 
 - name: Enable sysstat on Debian-family
   ansible.builtin.lineinfile:
@@ -51,10 +56,10 @@
     regexp: '^ENABLED='
     line: 'ENABLED="true"'
     create: false
-  when: 
-    - ansible_os_family == 'Debian'
+  when:
+    - ansible_facts.os_family == 'Debian'
     - "'sysstat.service' in ansible_facts.services"
-  notify: Restart sysstat 
+  notify: Restart sysstat
 
 - name: Ensure audit rules directory exists
   ansible.builtin.file:

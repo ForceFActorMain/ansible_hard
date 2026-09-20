@@ -1,0 +1,25 @@
+---
+- name: Check persistence without reapplying the policy
+  hosts: "{{ host_targets }}"
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Require disposable VM
+      ansible.builtin.assert:
+        that:
+          - lab_tests | default(false) | bool
+          - ansible_facts.virtualization_role == 'guest'
+
+    - name: Reboot lab VM
+      ansible.builtin.reboot:
+        reboot_timeout: 300
+
+    - name: Run real scheduled AIDE and ClamAV checks
+      ansible.builtin.command:
+        argv: [/usr/local/sbin/hardeningctl, "{{ item }}"]
+      loop: [aide, clamav]
+      changed_when: false
+
+    - name: Require healthy state after boot before reapplying Ansible
+      ansible.builtin.command: /usr/local/sbin/hardeningctl health
+      changed_when: false

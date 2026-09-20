@@ -49,10 +49,4 @@
         - Rebuild initramfs on Debian
         - Rebuild initramfs on RedHat
 
-    - name: Try to unload usb-storage module if loaded
-      ansible.builtin.command: modprobe -r usb-storage
-      register: unload_usb_storage
-      changed_when: unload_usb_storage.rc == 0
-      failed_when: false
-      when: cmd_exists["modprobe"] | default(false)
-...
+# Already-loaded modules remain until a planned reboot; do not detach live storage.

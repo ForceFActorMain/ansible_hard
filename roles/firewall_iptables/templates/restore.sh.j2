@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+{% if firewall_migrate_legacy | bool %}
+{% for service in firewall_competitors %}
+{% set previous = ansible_facts.services.get(service ~ '.service', {}) %}
+{% if previous.get('status') == 'enabled' %}
+systemctl enable {{ service }}
+{% endif %}
+{% if previous.get('state') == 'running' %}
+systemctl start {{ service }}
+{% endif %}
+{% endfor %}
+nft -f {{ firewall_recovery.path }}/before.nft
+if [ -s {{ firewall_recovery.path }}/before.v4 ]; then iptables-restore < {{ firewall_recovery.path }}/before.v4; fi
+if [ -s {{ firewall_recovery.path }}/before.v6 ]; then ip6tables-restore < {{ firewall_recovery.path }}/before.v6; fi
+{% else %}
+nft -f {{ firewall_recovery.path }}/owned-before.nft
+{% endif %}
+touch {{ firewall_recovery.path }}/rolled-back

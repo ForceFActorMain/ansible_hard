@@ -1,20 +1,17 @@
 ---
-- name: Create backup directory 
+- name: Create backup directory
   ansible.builtin.file:
-    path: "{{ backup_dir }}"
+    path: "{{ hardening_backup_run_dir }}"
     state: directory
     owner: root
     group: root
     mode: "0700"
 
 - name: Backup /etc
-  ansible.builtin.archive: 
-    path: /etc 
-    dest: "{{ backup_dir }}/etc-{{ ansible_facts['date_time']['date'] }}.tar.gz"
-    format: gz
-    owner: root
-    group: root
-    mode: "0600"
+  ansible.builtin.shell: >-
+    umask 077 && tar -czf {{ (hardening_backup_run_dir ~ '/etc-' ~ ansible_facts['date_time']['iso8601_basic_short'] ~ '.tar.gz') | quote }} -C / etc
+  args:
+    creates: "{{ hardening_backup_run_dir }}/etc-{{ ansible_facts['date_time']['iso8601_basic_short'] }}.tar.gz"
 
 - name: Check if iptables-save tool exists
   ansible.builtin.command: which iptables-save
@@ -31,41 +28,71 @@
 - name: Save iptables rules to backup file
   ansible.builtin.copy:
     content: "{{ iptables_rules.stdout }}"
-    dest: "{{ backup_dir }}/iptables-{{ ansible_facts['date_time']['date'] }}.rules"
+    dest: "{{ hardening_backup_run_dir }}/iptables-{{ ansible_facts['date_time']['date'] }}.rules"
     owner: root
     group: root
     mode: "0600"
-  when: 
+  when:
     - iptables_check.rc == 0
     - iptables_rules.stdout is defined
 
 - name: Get package list on Debian-family
   ansible.builtin.command: dpkg -l
   register: debian_packages
-  when: ansible_os_family == 'Debian'
+  when: ansible_facts.os_family == 'Debian'
   changed_when: false
 
 - name: Save Debian package list
   ansible.builtin.copy:
     content: "{{ debian_packages.stdout }}"
-    dest: "{{ backup_dir }}/packages-{{ ansible_facts['date_time']['date'] }}.txt"
+    dest: "{{ hardening_backup_run_dir }}/packages-{{ ansible_facts['date_time']['date'] }}.txt"
     owner: root
     group: root
     mode: "0600"
-  when: ansible_os_family == 'Debian'
+  when: ansible_facts.os_family == 'Debian'
 
 - name: Get package list on RedHat-family
   ansible.builtin.command: rpm -qa
   register: redhat_packages
-  when: ansible_os_family == 'RedHat'
+  when: ansible_facts.os_family == 'RedHat'
   changed_when: false
 
 - name: Save RedHat package list
   ansible.builtin.copy:
     content: "{{ redhat_packages.stdout | split('\n') | sort | join('\n') }}"
-    dest: "{{ backup_dir }}/packages-{{ ansible_facts['date_time']['date'] }}.txt"
+    dest: "{{ hardening_backup_run_dir }}/packages-{{ ansible_facts['date_time']['date'] }}.txt"
     owner: root
     group: root
     mode: "0600"
-  when: ansible_os_family == 'RedHat'
-...
+  when: ansible_facts.os_family == 'RedHat'
+
+
+- name: Collect native nftables policy
+  ansible.builtin.command: nft list ruleset
+  register: native_nft_rules
+  changed_when: false
+  when: cmd_exists['nft']
+
+- name: Save native nftables policy
+  ansible.builtin.copy:
+    content: "{{ native_nft_rules.stdout }}"
+    dest: "{{ hardening_backup_run_dir }}/nftables-{{ ansible_facts.date_time.iso8601_basic_short }}.nft"
+    owner: root
+    group: root
+    mode: "0600"
+  when: cmd_exists['nft']
+
+- name: Collect IPv6 firewall backup
+  ansible.builtin.command: ip6tables-save
+  register: ipv6_backup
+  changed_when: false
+  when: cmd_exists['ip6tables-save']
+
+- name: Save IPv6 firewall backup
+  ansible.builtin.copy:
+    content: "{{ ipv6_backup.stdout }}"
+    dest: "{{ hardening_backup_run_dir }}/ip6tables-{{ ansible_facts.date_time.iso8601_basic_short }}.rules"
+    owner: root
+    group: root
+    mode: "0600"
+  when: cmd_exists['ip6tables-save']

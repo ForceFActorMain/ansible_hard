@@ -1,0 +1,39 @@
+---
+- name: Validate explicitly selected mount
+  ansible.builtin.assert:
+    that:
+      - hardened_mount.path in ['/tmp', '/var/tmp', '/dev/shm']
+      - hardened_mount.src is match('^[^\s]+$')
+      - hardened_mount.fstype is match('^[a-zA-Z0-9._-]+$')
+      - hardened_mount.opts is match('^[a-zA-Z0-9,=._-]+$')
+      - "'nosuid' in hardened_mount.opts.split(',')"
+      - "'nodev' in hardened_mount.opts.split(',')"
+      - "'noexec' in hardened_mount.opts.split(',')"
+
+- name: Require an existing dedicated mount point
+  ansible.builtin.command:
+    argv: [mountpoint, -q, "{{ hardened_mount.path }}"]
+  changed_when: false
+  check_mode: false
+
+- name: Persist selected mount options
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^[^#\s]+\s+{{ hardened_mount.path | regex_escape }}\s+'
+    line: "{{ hardened_mount.src }} {{ hardened_mount.path }} {{ hardened_mount.fstype }} {{ hardened_mount.opts }} 0 0"
+    backup: true
+    validate: findmnt --verify --tab-file %s
+  register: hardened_fstab
+
+- name: Read current mount options
+  ansible.builtin.command:
+    argv: [findmnt, -n, -o, OPTIONS, -T, "{{ hardened_mount.path }}"]
+  register: current_mount_options
+  changed_when: false
+  check_mode: false
+
+- name: Apply selected mount options
+  ansible.builtin.command:
+    argv: [mount, -o, "remount,{{ hardened_mount.opts }}", "{{ hardened_mount.path }}"]
+  changed_when: true
+  when: hardened_fstab.changed or hardened_mount.opts.split(',') | difference(current_mount_options.stdout.split(',')) | length > 0

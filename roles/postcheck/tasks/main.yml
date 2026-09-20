@@ -1,7 +1,15 @@
 ---
+- name: Apply pending security handlers before collecting evidence
+  ansible.builtin.meta: flush_handlers
+
+- name: Refresh command availability after package installation
+  ansible.builtin.include_role:
+    name: common
+
+
 - name: Create post-hardening report directory
   ansible.builtin.file:
-    path: /root/hardening-after
+    path: "{{ hardening_after_dir }}"
     state: directory
     owner: root
     group: root
@@ -21,6 +29,9 @@
 
 - name: Collect sysctl information
   ansible.builtin.import_tasks: sysctl.yml
+
+- name: Collect structured monitoring evidence
+  ansible.builtin.import_tasks: monitoring.yml
 
 - name: Show summary
   ansible.builtin.import_tasks: summary.yml

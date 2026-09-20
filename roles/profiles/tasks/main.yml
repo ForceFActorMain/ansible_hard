@@ -1,0 +1,24 @@
+---
+- name: Validate server profile
+  ansible.builtin.assert:
+    that:
+      - hardening_profile in ['baseline', 'web']
+      - monitoring_retention_days | int >= 7
+      - restic_keep_daily | int > 0
+      - restic_keep_weekly | int > 0
+      - restic_keep_monthly | int > 0
+      - not restic_enabled | bool or restic_repository | length > 0
+      - not restic_enabled | bool or restic_password | length > 0
+    fail_msg: "Choose baseline/web; supply external backup credentials through Vault when enabling restic."
+  no_log: true
+
+- name: Create unique run identifier
+  ansible.builtin.set_fact:
+    hardening_run_id: "{{ ansible_facts.date_time.iso8601_basic_short }}-{{ lookup('ansible.builtin.password', '/dev/null', length=8, chars=['ascii_lowercase', 'digits']) }}"
+  when: hardening_run_id is not defined
+
+- name: Select per-run evidence directories
+  ansible.builtin.set_fact:
+    hardening_baseline_dir: "/root/hardening-runs/{{ hardening_run_id }}/before"
+    hardening_after_dir: "/root/hardening-runs/{{ hardening_run_id }}/after"
+    hardening_backup_run_dir: "{{ backup_dir }}/{{ hardening_run_id }}"

@@ -1,0 +1,13 @@
+[Unit]
+Description=Linux hardening {{ item.name }} check
+After=network-online.target hardening-firewall.service
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/hardeningctl {{ item.name }}
+TimeoutStartSec=5h
+UMask=0077
+Nice=10
+IOSchedulingClass=idle
+# Checks must see the real host paths, including /tmp.
+PrivateTmp=false

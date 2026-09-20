@@ -1,0 +1,44 @@
+---
+- name: Enable scheduled security checks after baseline initialization
+  ansible.builtin.systemd_service:
+    name: "hardening-{{ item.name }}.timer"
+    enabled: true
+    state: started
+  loop: "{{ hardening_jobs | default([]) }}"
+
+- name: Run privilege inventory
+  ansible.builtin.command: /usr/local/sbin/hardeningctl inventory
+  register: hardening_inventory
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Run structured health checks
+  ansible.builtin.command: /usr/local/sbin/hardeningctl health
+  register: hardening_health
+  changed_when: false
+  failed_when: false
+  when: not ansible_check_mode
+
+- name: Collect structured evidence for this run
+  ansible.builtin.copy:
+    src: /var/lib/linux-hardening/health-latest.json
+    dest: "{{ hardening_after_dir }}/health.json"
+    remote_src: true
+    mode: '0600'
+  when: not ansible_check_mode
+
+- name: Explain pending scheduled checks
+  ansible.builtin.debug:
+    msg: >-
+      Health report: {{ hardening_after_dir }}/health.json.
+      Initial AIDE/ClamAV checks have no results until their first scheduled/manual run.
+      Review FAIL/SKIP entries; deployment success is not a clean health verdict.
+
+- name: Fail explicitly when health or privilege checks fail
+  ansible.builtin.assert:
+    that:
+      - hardening_inventory.rc == 0
+      - hardening_health.rc == 0
+    fail_msg: "Security checks or notification delivery failed. See the saved JSON and journal; initial scheduled checks are SKIP until their first run."
+  when: not ansible_check_mode

@@ -1,6 +1,6 @@
 ---
 - name: Load OS-specific Fail2ban variables
-  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+  ansible.builtin.include_vars: "{{ ansible_facts.os_family }}.yml"
 
 - name: Install fail2ban
   ansible.builtin.package:
@@ -20,8 +20,8 @@
       bantime = 1h
       findtime = 10m
       maxretry = 5
-      banaction = iptables-multiport
-      banaction_allports = iptables-allports
+      banaction = nftables-multiport
+      banaction_allports = nftables-allports
   notify: Restart fail2ban
 
 - name: Configure sshd jail
@@ -33,14 +33,13 @@
     mode: "0644"
   notify: Restart fail2ban
 
+- name: Validate Fail2Ban configuration
+  ansible.builtin.command: fail2ban-client -t
+  changed_when: false
+  when: not ansible_check_mode
+
 - name: Enable fail2ban
   ansible.builtin.service:
     name: "{{ fail2ban_service }}"
     state: started
     enabled: true
-
-- name: Validate Fail2Ban configuration
-  ansible.builtin.command: fail2ban-client -t
-  changed_when: false
-  when: cmd_exists["fail2ban-client"]
-...

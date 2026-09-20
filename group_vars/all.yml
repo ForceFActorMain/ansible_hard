@@ -1,28 +1,26 @@
 ---
-admin_user: admin
-admin_groups:
-  - sudo
-  - wheel
-  
+admin_user: "{{ ansible_user }}"
 ssh_port: 22
+ssh_disable_password_auth: true
+management_ipv6_cidr: ""
 
 management_cidr: "192.168.122.0/24"
 
-enable_web_ports: true
+enable_web_ports: "{{ hardening_profile == 'web' }}"
+enable_nginx: "{{ hardening_profile == 'web' }}"
 
 web_ports:
   - 80
   - 443
 
-enable_port_knocking: true
+enable_port_knocking: false
 knock_interface: "auto"
 knock_open_sequence: "7000,8000,9000"
 knock_close_sequence: "9000,8000,7000"
 knock_seq_timeout: 5
 
-remove_unneeded_packages: true
+remove_unneeded_packages: false
 
-mac_mode: auto
 selinux_state: enforcing
 selinux_policy: targeted
 
@@ -32,3 +30,42 @@ legal_banner: |
   WARNING: Authorized access only.
   All activity may be monitored and logged.
   Unauthorized access is prohibited.
+
+# Profiles: baseline or web. Override individual options in host_vars.
+hardening_profile: baseline
+firewall_migrate_legacy: false
+monitoring_webhook_url: ""
+monitoring_webhook_token: ""
+monitoring_retention_days: 30
+clamav_scan_paths:
+  - /home
+  - /tmp
+  - /var/tmp
+clamav_scan_calendar: "*-*-* 03:00:00"
+aide_check_calendar: "*-*-* 02:00:00"
+health_check_calendar: "hourly"
+clamav_max_signature_age_hours: 168
+mac_required_apparmor_profiles:
+  - /usr/sbin/clamd
+  - /usr/bin/freshclam
+mac_required_apparmor_processes:
+  - {name: clamd, profile: /usr/sbin/clamd}
+  - {name: freshclam, profile: /usr/bin/freshclam}
+mac_required_selinux_processes:
+  - clamd
+# Entries must refer to existing dedicated mounts, never the root filesystem.
+filesystem_mounts: []
+restic_enabled: false
+restic_repository: ""
+restic_password: ""
+restic_environment: {}
+restic_backup_paths:
+  - /etc
+  - /var/lib/aide
+restic_backup_calendar: "*-*-* 04:00:00"
+restic_keep_daily: 7
+restic_keep_weekly: 4
+restic_keep_monthly: 6
+
+# Extra profiles require workload-specific rules; do not force every package profile.
+mac_apparmor_profiles: []

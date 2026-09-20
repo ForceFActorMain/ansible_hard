@@ -1,0 +1,8 @@
+[Unit]
+Description=Schedule Linux hardening {{ item.name }} check
+[Timer]
+OnCalendar={{ item.calendar }}
+RandomizedDelaySec=5m
+Persistent=true
+[Install]
+WantedBy=timers.target

@@ -2,4 +2,9 @@
 - name: Reload audit rules
   ansible.builtin.command: augenrules --load
   changed_when: true
-  failed_when: false
+
+
+- name: Restart sysstat
+  ansible.builtin.service:
+    name: sysstat
+    state: restarted

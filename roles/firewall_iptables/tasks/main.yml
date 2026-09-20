@@ -1,163 +1,230 @@
 ---
-- name: Load OS-specific firewall variables
-  ansible.builtin.include_vars:
-    file: "{{ item }}"
-  with_first_found:
-    - files:
-        - "{{ ansible_distribution }}.yml"
-        - "{{ ansible_os_family }}.yml"
-      paths:
-        - "{{ role_path }}/vars"
-
-- name: Check required firewall variables
+- name: Check firewall policy inputs
   ansible.builtin.assert:
     that:
-      - management_cidr is defined
-      - enable_web_ports is defined
-      - web_ports is defined
-    fail_msg: "Firewall variables are not fully defined in group_vars/all.yml"
+      - management_cidr is match('^[0-9.]+/[0-9]+$')
+      - management_ipv6_cidr == '' or management_ipv6_cidr is match('^[0-9a-fA-F:]+/[0-9]+$')
+      - ssh_port | int > 0
+      - ssh_port | int < 65536
+      - ssh_port | string is match('^[0-9]+$')
+    fail_msg: "Set valid management CIDRs and the currently reachable SSH port."
 
-- name: Preseed iptables-persistent answers (Debian only)
-  ansible.builtin.debconf:
-    name: iptables-persistent
-    question: "{{ item }}"
-    value: "true"
-    vtype: boolean
+- name: Check allowed web ports
+  ansible.builtin.assert:
+    that:
+      - item | string is match('^[0-9]+$')
+      - item | int > 0
+      - item | int < 65536
+  loop: "{{ web_ports }}"
+
+- name: Refresh service facts
+  ansible.builtin.service_facts:
+
+- name: Reject hosts with managed container or virtualization networks
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services.get(item ~ '.service', {}).get('state', '') != 'running'
+    fail_msg: "This firewall replaces host rules and drops forwarding. Container/hypervisor hosts require a separate firewall profile."
   loop:
-    - iptables-persistent/autosave_v4
-    - iptables-persistent/autosave_v6
-  when: ansible_os_family == "Debian"
+    - docker
+    - containerd
+    - libvirtd
+    - virtnetworkd
+    - kubelet
 
-- name: Install firewall packages
-  ansible.builtin.package:
-    name: "{{ firewall_packages }}"
+- name: Install nftables on Debian without starting a competing service
+  ansible.builtin.apt:
+    name: nftables
     state: present
+    policy_rc_d: 101
+  when: ansible_facts.os_family == 'Debian'
 
-- name: Stop conflicting firewall services
-  ansible.builtin.systemd:
-    name: "{{ item }}"
-    state: stopped
-    enabled: false
-  loop: "{{ firewall_conflicting_services }}"
-  failed_when: false
-  when: item + ".service" in ansible_facts.services
+- name: Install nftables on RedHat
+  ansible.builtin.dnf:
+    name: nftables
+    state: present
+  when: ansible_facts.os_family == 'RedHat'
 
-- name: Backup current firewall rules
-  ansible.builtin.shell: iptables-save > /root/iptables.backup
+- name: Find competing firewall services
+  ansible.builtin.set_fact:
+    firewall_competitors: [firewalld, ufw, nftables, netfilter-persistent, iptables, ip6tables]
+
+- name: Require explicit migration from another firewall manager
+  ansible.builtin.assert:
+    that:
+      - firewall_migrate_legacy | bool or ansible_facts.services.get(item ~ '.service', {}).get('state', '') != 'running'
+    fail_msg: "Another firewall manager is active. Review its rules and use firewall_migrate_legacy=true only for a planned migration with console access."
+  loop: "{{ firewall_competitors }}"
+
+- name: Detect unsupported classic iptables backend before migration
+  ansible.builtin.command: iptables --version
+  register: old_iptables_backend
   changed_when: false
-  failed_when: false
-  when: ansible_os_family == "Debian"
+  when: firewall_migrate_legacy | bool and cmd_exists['iptables'] | default(false)
 
-- name: Config firewall
+- name: Require separate migration for classic iptables-legacy
+  ansible.builtin.assert:
+    that:
+      - "'(legacy)' not in old_iptables_backend.stdout | default('')"
+    fail_msg: "iptables-legacy requires a separate reviewed migration; this procedure handles nft-backed tables."
+
+- name: Create nftables policy directory
+  ansible.builtin.file:
+    path: /etc/linux-hardening
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Apply owned nftables table with timed recovery
+  when: not ansible_check_mode
   block:
+    - name: Create recovery directory
+      ansible.builtin.tempfile:
+        state: directory
+        path: /root
+        prefix: hardening-firewall-
+      register: firewall_recovery
 
-    - name: Configure and apply iptables structure (Debian/Ubuntu)
-      when: ansible_os_family == "Debian"
-      block:
-        - name: Generate clean iptables rules structure
-          ansible.builtin.copy:
-            dest: /tmp/iptables.rules
-            owner: root
-            group: root
-            mode: '0600'
-            content: |
-              *filter
-              :INPUT DROP [0:0]
-              :FORWARD DROP [0:0]
-              :OUTPUT ACCEPT [0:0]
-              -A INPUT -i lo -j ACCEPT
-              -A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
-              -A INPUT -p udp --sport 67 --dport 68 -j ACCEPT
-              # -A INPUT -p icmp -s {{ management_cidr }} -j ACCEPT
-              -A INPUT -p tcp -s {{ management_cidr }} --dport 22 -j ACCEPT
-              {% if enable_web_ports | bool %}
-              {% for port in web_ports %}
-              -A INPUT -p tcp --dport {{ port }} -j ACCEPT
-              {% endfor %}
-              {% endif %}
-              -A INPUT -m conntrack --ctstate INVALID -j DROP
-              COMMIT
+    - name: Render candidate policy
+      ansible.builtin.template:
+        src: firewall.nft.j2
+        dest: "{{ firewall_recovery.path }}/firewall.nft"
+        mode: '0600'
+        validate: nft --check --file %s
 
-        - name: Apply generated iptables rules
-          ansible.builtin.shell: iptables-restore < /tmp/iptables.rules
-          changed_when: true
-
-        - name: Remove temporary rules file
-          ansible.builtin.file:
-            path: /tmp/iptables.rules
-            state: absent
-
-    - name: Configure and apply nftables structure (RedHat/AlmaLinux)
-      when: ansible_os_family == "RedHat"
-      block:
-        - name: Generate native nftables configuration file
-          ansible.builtin.copy:
-            dest: /etc/nftables/ansible-firewall.nft
-            owner: root
-            group: root
-            mode: '0600'
-            content: |
-              #!/usr/sbin/nft -f
-              flush ruleset
-              
-              table inet filter {
-                  set allowed_knockers {
-                      type ipv4_addr;
-                      flags timeout;
-                      timeout 10m
-                  }
-
-                  chain INPUT {
-                      type filter hook input priority 0; policy drop;
-                      
-                      # Базовые правила безопасности
-                      iif "lo" accept
-                      ct state established,related accept
-                      ct state invalid drop
-
-                      ip saddr @allowed_knockers tcp dport 22 accept
-                      
-                      # Разрешаем DHCP и ICMP
-                      udp sport 67 udp dport 68 accept
-                      # ip saddr {{ management_cidr }} icmp type echo-request accept
-                      
-                      # Разрешаем SSH (Стандартный порт 22) из доверенной подсети
-                      # ip saddr {{ management_cidr }} tcp dport 22 accept
-                      
-                      # Разрешаем Web-порты
-                      {% if enable_web_ports | bool %}
-                      {% for port in web_ports %}
-                      tcp dport {{ port }} accept
-                      {% endfor %}
-                      {% endif %}
-                  }
-                  chain FORWARD {
-                      type filter hook forward priority 0; policy drop;
-                  }
-                  chain OUTPUT {
-                      type filter hook output priority 0; policy accept;
-                  }
-              }
-
-        - name: Apply native nftables rules
-          ansible.builtin.shell: nft -f /etc/nftables/ansible-firewall.nft
-          changed_when: true
-
-    - name: Save firewall rules permanently
-      ansible.builtin.shell: "{{ firewall_save_command }}"
+    - name: Snapshot existing rules for disaster recovery
+      ansible.builtin.shell: |
+        set -eu
+        umask 077
+        echo 'flush ruleset' > {{ firewall_recovery.path }}/before.nft
+        nft list ruleset >> {{ firewall_recovery.path }}/before.nft
+        if command -v iptables-save >/dev/null; then iptables-save > {{ firewall_recovery.path }}/before.v4; fi
+        if command -v ip6tables-save >/dev/null; then ip6tables-save > {{ firewall_recovery.path }}/before.v6; fi
       changed_when: true
 
-    - name: Enable firewall persistence service
-      ansible.builtin.service:
-        name: "{{ firewall_service_name }}"
-        enabled: true
-
-    - name: Show final rules
-      ansible.builtin.command: "{{ 'iptables -L INPUT -n -v' if ansible_os_family == 'Debian' else 'nft list ruleset' }}"
-      register: firewall_result
+    - name: Snapshot previously owned table
+      ansible.builtin.command: nft list table inet hardening
+      register: previous_hardening
       changed_when: false
+      failed_when: previous_hardening.rc != 0 and 'No such file' not in previous_hardening.stderr
 
-- name: Print final firewall state
-  ansible.builtin.debug:
-    var: firewall_result.stdout_lines
-...
+    - name: Write owned-table rollback policy
+      ansible.builtin.copy:
+        dest: "{{ firewall_recovery.path }}/owned-before.nft"
+        mode: '0600'
+        content: |
+          add table inet hardening
+          delete table inet hardening
+          {{ previous_hardening.stdout if previous_hardening.rc == 0 else '' }}
+
+    - name: Create recovery script
+      ansible.builtin.template:
+        src: restore.sh.j2
+        dest: "{{ firewall_recovery.path }}/restore.sh"
+        mode: '0700'
+
+    - name: Arm recovery timer
+      ansible.builtin.command:
+        cmd: >-
+          systemd-run --unit={{ firewall_recovery.path | basename }} --on-active=120s
+          /bin/sh {{ firewall_recovery.path }}/restore.sh
+      changed_when: true
+
+    - name: Stop competing managers during explicitly requested migration
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+      loop: "{{ firewall_competitors }}"
+      when:
+        - firewall_migrate_legacy | bool
+        - item ~ '.service' in ansible_facts.services
+
+    - name: Remove old filter tables during explicitly requested migration
+      ansible.builtin.shell: |
+        set -eu
+        if nft list table {{ item }} >/dev/null 2>&1; then nft delete table {{ item }}; fi
+      loop: ['ip filter', 'ip6 filter', 'inet filter']
+      changed_when: true
+      when: firewall_migrate_legacy | bool
+
+    - name: Apply validated owned-table policy
+      ansible.builtin.command:
+        cmd: "nft -f {{ firewall_recovery.path }}/firewall.nft"
+      changed_when: true
+
+    - name: Close the existing connection
+      ansible.builtin.meta: reset_connection
+
+    - name: Verify a fresh authenticated connection
+      ansible.builtin.wait_for_connection:
+        timeout: 45
+        connect_timeout: 5
+
+    - name: Cancel recovery after connection verification
+      ansible.builtin.command:
+        cmd: "systemctl stop {{ firewall_recovery.path | basename }}.timer"
+      changed_when: true
+
+    - name: Verify recovery did not run
+      ansible.builtin.stat:
+        path: "{{ firewall_recovery.path }}/rolled-back"
+      register: firewall_rolled_back
+
+    - name: Verify recovery service is inactive
+      ansible.builtin.command:
+        cmd: "systemctl show {{ firewall_recovery.path | basename }}.service --property=ActiveState --value"
+      register: firewall_recovery_state
+      changed_when: false
+      failed_when: firewall_recovery_state.stdout != 'inactive' or firewall_rolled_back.stat.exists
+
+    - name: Persist only the owned policy
+      ansible.builtin.copy:
+        src: "{{ firewall_recovery.path }}/firewall.nft"
+        dest: /etc/linux-hardening/firewall.nft
+        remote_src: true
+        owner: root
+        group: root
+        mode: '0600'
+
+- name: Install dedicated firewall persistence service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/hardening-firewall.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Linux hardening owned nftables table
+      DefaultDependencies=no
+      Wants=network-pre.target
+      Before=network-pre.target shutdown.target
+      After=local-fs.target
+      Conflicts=shutdown.target
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/sbin/nft -f /etc/linux-hardening/firewall.nft
+      ExecReload=/usr/sbin/nft -f /etc/linux-hardening/firewall.nft
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Enable dedicated firewall persistence
+  ansible.builtin.systemd_service:
+    name: hardening-firewall
+    daemon_reload: true
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Read applied owned table for drift detection
+  ansible.builtin.command: nft --json list table inet hardening
+  register: firewall_expected_json
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Save expected owned-table policy
+  ansible.builtin.copy:
+    content: "{{ firewall_expected_json.stdout }}"
+    dest: /etc/linux-hardening/firewall-expected.json
+    mode: '0600'
+  when: not ansible_check_mode

@@ -1,0 +1,39 @@
+#!/usr/sbin/nft -f
+add table inet hardening
+delete table inet hardening
+
+table inet hardening {
+    set allowed_knockers {
+        type ipv4_addr;
+        flags timeout;
+        timeout 10m;
+    }
+    chain INPUT {
+        type filter hook input priority 0; policy drop;
+        iif "lo" accept
+        ct state invalid drop
+        ct state established,related accept
+        ip protocol icmp accept
+        meta l4proto ipv6-icmp accept
+        udp sport 67 udp dport 68 accept
+        ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+        ip saddr {{ management_cidr }} tcp dport {{ ssh_port }} accept
+{% if management_ipv6_cidr | length > 0 %}
+        ip6 saddr {{ management_ipv6_cidr }} tcp dport {{ ssh_port }} accept
+{% endif %}
+{% if enable_port_knocking | bool %}
+        ip saddr @allowed_knockers tcp dport {{ ssh_port }} accept
+{% endif %}
+{% if enable_web_ports | bool %}
+{% for port in web_ports %}
+        tcp dport {{ port }} accept
+{% endfor %}
+{% endif %}
+    }
+    chain FORWARD {
+        type filter hook forward priority 0; policy drop;
+    }
+    chain OUTPUT {
+        type filter hook output priority 0; policy accept;
+    }
+}

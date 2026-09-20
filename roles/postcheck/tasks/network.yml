@@ -1,4 +1,3 @@
-
 ---
 - name: Collect listening ports
   ansible.builtin.command: ss -tulpn
@@ -7,7 +6,7 @@
 
 - name: Save listening ports
   ansible.builtin.copy:
-    dest: /root/hardening-after/listening-ports.after.txt
+    dest: "{{ hardening_after_dir }}/listening-ports.after.txt"
     owner: root
     group: root
     mode: "0600"
@@ -21,10 +20,37 @@
 
 - name: Save iptables rules
   ansible.builtin.copy:
-    dest: /root/hardening-after/iptables.after.v4
+    dest: "{{ hardening_after_dir }}/iptables.after.v4"
     owner: root
     group: root
     mode: "0600"
     content: "{{ iptables_rules.stdout }}"
   when: cmd_exists["iptables-save"]
-...
+
+- name: Collect native nftables policy
+  ansible.builtin.command: nft list ruleset
+  register: native_nft_rules
+  changed_when: false
+
+- name: Save native nftables policy
+  ansible.builtin.copy:
+    content: "{{ native_nft_rules.stdout }}"
+    dest: "{{ hardening_after_dir }}/nftables.after.nft"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Collect IPv6 firewall policy
+  ansible.builtin.command: ip6tables-save
+  register: ipv6_rules
+  changed_when: false
+  when: cmd_exists['ip6tables-save']
+
+- name: Save IPv6 firewall policy
+  ansible.builtin.copy:
+    content: "{{ ipv6_rules.stdout }}"
+    dest: "{{ hardening_after_dir }}/iptables.after.v6"
+    owner: root
+    group: root
+    mode: "0600"
+  when: cmd_exists['ip6tables-save']

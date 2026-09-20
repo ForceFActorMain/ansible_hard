@@ -1,6 +1,6 @@
 ---
 - name: Load OS-specific variables for Nginx
-  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+  ansible.builtin.include_vars: "{{ ansible_facts.os_family }}.yml"
 
 - name: Install Nginx package
   ansible.builtin.package:
@@ -12,10 +12,3 @@
     name: "{{ nginx_service }}"
     state: started
     enabled: true
-
-- name: FAIL-SAFE -> Remove emergency rollback cron job on success
-  ansible.builtin.cron:
-    name: "ANSIBLE_HARDENING_FALLBACK"
-    state: absent
-  tags: ["portknocking", "always"]
-...

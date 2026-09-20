@@ -5,13 +5,13 @@
   ansible.builtin.command: update-initramfs -u
   changed_when: true
   when:
-    - ansible_os_family == 'Debian'
+    - ansible_facts.os_family == 'Debian'
     - cmd_exists["update-initramfs"] | default(false)
 
 - name: Rebuild initramfs on RedHat
   ansible.builtin.command: dracut -f
   changed_when: true
   when:
-    - ansible_os_family == 'RedHat'
+    - ansible_facts.os_family == 'RedHat'
     - cmd_exists["dracut"] | default(false)
 ...

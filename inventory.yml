@@ -1,63 +1,45 @@
 ---
-debian_famile:
-  hosts:
-    debian:
-      ansible_host: 192.168.121.185
-      ansible_ssh_private_key_file: /home/msn/vagrant-hardening/.vagrant/machines/debian/libvirt/private_key
-  vars:
-    ansible_user: vagrant
-
-redhat_famile:
-  hosts:
-    centos: 
-      ansible_host: 192.168.56.4
-      ansible_ssh_private_key_file: /home/msn/vagrant-hardening/.vagrant/machines/centos/libvirt/private_key
-    rocky:
-      ansible_host: 192.168.121.158
-      ansible_ssh_private_key_file: /home/msn/vagrant-hardening/.vagrant/machines/rocky/libvirt/private_key
-    alma:
-      ansible_host: 192.168.56.34
-      ansible_ssh_private_key_file: /home/msn/vagrant-hardening/.vagrant/machines/alma/libvirt/private_key
-  vars:
-    ansible_user: vagrant
-
-test_server:
-  hosts:
-    debian:
-      ansible_host: 192.168.121.196
-      ansible_ssh_private_key_file: /home/msn/vagrant-test/vagrant-hard-test/.vagrant/machines/debian/libvirt/private_key
-    rocky:
-      ansible_host: 192.168.121.51
-      ansible_ssh_private_key_file: /home/msn/vagrant-test/vagrant-hard-test/.vagrant/machines/rocky/libvirt/private_key
-  vars:
-      ansible_user: vagrant
-
-test_server_1:
-  hosts:
-    ubuntu:
-      ansible_host: 192.168.122.195
-      ansible_user: ubuntu
-      ansible_password: 191103
-      ansible_become: true
-      ansible_become_password: "191103"
-    alma:
-      ansible_host: 192.168.122.196
-      ansible_user: alma
-      ansible_password: 191103
-      ansible_become: true
-      ansible_become_password: "191103"
-    
-test_server_2:
-  hosts:
-    alma:
-      ansible_host: 192.168.122.196
-      ansible_user: alma
-      ansible_password: 191103
-      ansible_become: true
-      ansible_become_password: "191103"
-
-harden:
+all:
   children:
-    debian_famile:
-    redhat_famile:
-...
+    test_server_0:
+      hosts:
+        ubuntu_test_0:
+          ansible_host: 192.168.122.74
+          ansible_user: msn
+
+    test_server_1:
+      hosts:
+        ubuntu:
+          ansible_host: 192.168.122.195
+          ansible_user: ubuntu
+        alma:
+          ansible_host: 192.168.122.196
+          ansible_user: alma
+
+    test_server_2:
+      hosts:
+        alma:
+
+    test_server_3:
+      hosts:
+        debian:
+          ansible_host: 192.168.121.196
+          ansible_user: vagrant
+        rocky:
+          ansible_host: 192.168.121.51
+          ansible_user: vagrant
+
+    debian_family:
+      hosts:
+        debian:
+        ubuntu:
+
+    redhat_family:
+      hosts:
+        rocky:
+        alma:
+
+    harden:
+      children:
+        debian_family:
+        redhat_family:

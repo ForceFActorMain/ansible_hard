@@ -4,28 +4,17 @@
   block:
 
     - name: Load OS-specific port knocking variables
-      ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
-      
+      ansible.builtin.include_vars: "{{ ansible_facts.os_family }}.yml"
+
     - name: Determine knockd interface
       ansible.builtin.set_fact:
         knock_interface_effective: >-
           {{
-            ansible_default_ipv4.interface | default('eth0')
+            ansible_facts.default_ipv4.interface | default('eth0')
             if knock_interface == 'auto'
             else knock_interface
           }}
 
-    - name: Enable CRB repository on RedHat-family (Enterprise Linux 10)
-      ansible.builtin.command: dnf config-manager --set-enabled crb
-      changed_when: false
-      when: ansible_os_family == "RedHat"
-
-    - name: Install EPEL repository on RedHat-family
-      ansible.builtin.package:
-        name: epel-release
-        state: present
-      when: ansible_os_family == "RedHat"
-  
     - name: Install knockd package
       ansible.builtin.package:
         name: "{{ port_knocking_packages }}"
@@ -47,8 +36,9 @@
         regexp: '^START_KNOCKD='
         line: 'START_KNOCKD=1'
         create: true
+        mode: "0644"
       when:
-        - ansible_os_family == 'Debian'
+        - ansible_facts.os_family == 'Debian'
         - port_knocking_default_file | length > 0
 
     - name: Enable and start knockd
@@ -56,4 +46,17 @@
         name: "{{ port_knocking_service }}"
         state: started
         enabled: true
-...
+
+
+- name: Refresh service facts for disabled knocking
+  ansible.builtin.service_facts:
+  when: not enable_port_knocking | bool
+
+- name: Disable previously installed knockd when knocking is disabled
+  ansible.builtin.service:
+    name: knockd
+    state: stopped
+    enabled: false
+  when:
+    - not enable_port_knocking | bool
+    - "'knockd.service' in ansible_facts.services"

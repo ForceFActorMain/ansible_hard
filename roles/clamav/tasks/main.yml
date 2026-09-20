@@ -1,6 +1,6 @@
 ---
 - name: Load OS-specific ClamAV variables
-  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+  ansible.builtin.include_vars: "{{ ansible_facts.os_family }}.yml"
 
 - name: Install ClamAV packages
   ansible.builtin.package:
@@ -12,25 +12,42 @@
     path: /etc/clamd.d/scan.conf
     regexp: '^Example'
     state: absent
-  when: ansible_os_family == "RedHat"
+  when: ansible_facts.os_family == "RedHat"
 
 - name: Configure clamd scan.conf (Enable LocalSocket)
   ansible.builtin.lineinfile:
     path: /etc/clamd.d/scan.conf
     regexp: '^#LocalSocket '
     line: 'LocalSocket /run/clamd.scan/clamd.sock'
-  when: ansible_os_family == "RedHat"
+  when: ansible_facts.os_family == "RedHat"
 
-- name: Download initial ClamAV virus definitions
-  ansible.builtin.command: freshclam
-  register: freshclam_result
-  changed_when: '"is up to date" not in freshclam_result.stdout'
-  failed_when: false 
+- name: Gather service facts before signature initialization
+  ansible.builtin.service_facts:
+
+- name: Stop automatic signature updater during initial download
+  ansible.builtin.service:
+    name: clamav-freshclam
+    state: stopped
+  when: "'clamav-freshclam.service' in ansible_facts.services"
+
+- name: Download initial signatures and restore updater
+  block:
+    - name: Download initial ClamAV virus definitions
+      ansible.builtin.command: freshclam
+      register: freshclam_result
+      changed_when: "'updated' in freshclam_result.stdout"
+  always:
+    - name: Restore Debian signature updater
+      ansible.builtin.service:
+        name: clamav-freshclam
+        state: started
+        enabled: true
+      when: "'clamav-freshclam.service' in ansible_facts.services"
 
 - name: Populate service facts
   ansible.builtin.service_facts:
 
-- name: Enable ClamAV services best-effort
+- name: Enable installed ClamAV services
   ansible.builtin.service:
     name: "{{ item }}"
     state: started
@@ -50,10 +67,47 @@
   ansible.builtin.command: clamscan --version
   register: clamav_version
   changed_when: false
-  when: cmd_exists is defined and cmd_exists["clamscan"]
+  when: not ansible_check_mode
 
 - name: Print ClamAV version
   ansible.builtin.debug:
     var: clamav_version.stdout_lines
-  when: cmd_exists is defined and cmd_exists["clamscan"]
-...
+  when: not ansible_check_mode
+
+
+- name: Configure RedHat signature update service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/hardening-freshclam.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Update ClamAV signatures
+      Wants=network-online.target
+      After=network-online.target
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/freshclam
+  when: ansible_facts.os_family == 'RedHat'
+
+- name: Configure RedHat signature update timer
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/hardening-freshclam.timer
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Periodically update ClamAV signatures
+      [Timer]
+      OnCalendar=hourly
+      RandomizedDelaySec=15m
+      Persistent=true
+      [Install]
+      WantedBy=timers.target
+  when: ansible_facts.os_family == 'RedHat'
+
+- name: Enable RedHat signature updates
+  ansible.builtin.systemd_service:
+    name: hardening-freshclam.timer
+    daemon_reload: true
+    state: started
+    enabled: true
+  when: ansible_facts.os_family == 'RedHat'

@@ -1,9 +1,9 @@
 ---
 - name: Gather common facts
-  ansible.builtin.include_tasks: facts.yml
+  ansible.builtin.import_tasks: facts.yml
   tags: ["always"] # Этот шаг выполнится ВСЕГДА, игнорируя фильтры --tags
 
 - name: Detect available commands
-  ansible.builtin.include_tasks: commands.yml
+  ansible.builtin.import_tasks: commands.yml
   tags: ["always"] # Карта cmd_exists теперь гарантированно создастся при любом запуске
 ...

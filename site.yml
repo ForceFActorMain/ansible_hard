@@ -6,24 +6,27 @@
   serial: 1
 
   roles:
-    - {role: common, tags: ["common"]}
-    - {role: precheck, tags: ["precheck"]}
+    - {role: common, tags: ["common", "always"]}
+    - {role: precheck, tags: ["precheck", "always"]}
+    - {role: profiles, tags: ["always"]}
     - {role: baseline, tags: ["baseline"]}
+    - {role: backup, tags: ["backup"]}
     - {role: updates, tags: ["updates"]}
     - {role: users, tags: ["users"]}
     - {role: ssh_hardening, tags: ["ssh"]}
     - {role: packages_minimize, tags: ["packages"]}
     - {role: firewall_iptables, tags: ["firewall"]}
     - {role: port_knocking, tags: ["portknocking"]}
-    - {role: nginx, tags: ["nginx"]}
+    - {role: nginx, tags: ["nginx"], when: enable_nginx | bool}
     - {role: fail2ban, tags: ["fail2ban"]}
     - {role: mac, tags: ["mac"]}
     - {role: sysctl_hardening, tags: ["sysctl"]}
     - {role: disable_unused, tags: ["disable_unused"]}
     - {role: audit_logging, tags: ["audit"]}
     - {role: clamav, tags: ["clamav"]}
-    - {role: backup, tags: ["backup"]}
-    - {role: aide, tags: ["aide"]}
+    - {role: filesystem_hardening, tags: ["filesystem"]}
+    - {role: monitoring, tags: ["monitoring"]}
     - {role: banners, tags: ["banners"]}
+    - {role: aide, tags: ["aide"]}
     - {role: postcheck, tags: ["postcheck"]}
 ...

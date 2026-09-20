@@ -5,11 +5,16 @@
 [openSSH]
     sequence    = {{ knock_open_sequence }}
     seq_timeout = {{ knock_seq_timeout }}
-    command     = {{ knockd_open_command }}
+    start_command = {{ knockd_open_command }}
+    start_command_6 =
+    cmd_timeout   = 600
+    stop_command  = {{ knockd_close_command }}
+    stop_command_6 =
     tcpflags    = syn
 
 [closeSSH]
     sequence    = {{ knock_close_sequence }}
     seq_timeout = {{ knock_seq_timeout }}
     command     = {{ knockd_close_command }}
+    command_6   =
     tcpflags    = syn

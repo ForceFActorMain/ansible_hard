@@ -6,5 +6,7 @@
     owner: root
     group: root
     mode: "0644"
-  notify: Reload sysctl
-...
+
+- name: Reconcile live kernel settings with the policy
+  ansible.builtin.import_tasks: reconcile.yml
+  when: not ansible_check_mode

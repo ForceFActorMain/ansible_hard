@@ -1,0 +1,45 @@
+---
+- name: Check network access from two real routed probe hosts
+  hosts: "{{ host_targets }}"
+  gather_facts: false
+  tasks:
+    - name: Require lab mode and two explicit probe hosts
+      ansible.builtin.assert:
+        that:
+          - lab_tests | default(false) | bool
+          - lab_allowed_probe is defined
+          - lab_denied_probe is defined
+          - lab_allowed_probe != lab_denied_probe
+
+    - name: Verify allowed probe can authenticate to the VM SSH port at TCP level
+      ansible.builtin.wait_for:
+        host: "{{ ansible_host }}"
+        port: "{{ ssh_port }}"
+        state: started
+        timeout: 10
+      delegate_to: "{{ lab_allowed_probe }}"
+
+    - name: Verify denied probe has actual IP reachability
+      ansible.builtin.command:
+        argv: [ping, -c, '1', -W, '3', "{{ ansible_host }}"]
+      delegate_to: "{{ lab_denied_probe }}"
+      changed_when: false
+
+    - name: Require new TCP connection from denied probe to fail
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import socket, sys
+            try:
+                connection = socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5)
+            except (TimeoutError, ConnectionRefusedError):
+                sys.exit(0)
+            else:
+                connection.close()
+                sys.exit(1)
+          - "{{ ansible_host }}"
+          - "{{ ssh_port | string }}"
+      delegate_to: "{{ lab_denied_probe }}"
+      changed_when: false

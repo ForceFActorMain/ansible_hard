@@ -1,0 +1,43 @@
+---
+- name: Set distribution-sensitive permissions
+  ansible.builtin.set_fact:
+    protected_account_files:
+      - {path: /etc/passwd, mode: '0644', group: root}
+      - {path: /etc/group, mode: '0644', group: root}
+      - {path: /etc/shadow, mode: "{{ '0640' if ansible_facts.os_family == 'Debian' else '0000' }}", group: "{{ 'shadow' if ansible_facts.os_family == 'Debian' else 'root' }}"}
+      - {path: /etc/gshadow, mode: "{{ '0640' if ansible_facts.os_family == 'Debian' else '0000' }}", group: "{{ 'shadow' if ansible_facts.os_family == 'Debian' else 'root' }}"}
+      - {path: /etc/sudoers, mode: '0440', group: root}
+
+- name: Protect account and sudo configuration files
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+    follow: false
+  loop: "{{ protected_account_files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Find SSH host private keys
+  ansible.builtin.find:
+    paths: /etc/ssh
+    patterns: 'ssh_host_*_key'
+    file_type: file
+  register: ssh_host_private_keys
+
+- name: Protect SSH host private keys
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: root
+    group: root
+    mode: '0600'
+  loop: "{{ ssh_host_private_keys.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Configure explicitly selected dedicated mounts
+  ansible.builtin.include_tasks: mount.yml
+  loop: "{{ filesystem_mounts }}"
+  loop_control:
+    loop_var: hardened_mount

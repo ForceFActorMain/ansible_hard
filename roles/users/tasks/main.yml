@@ -1,13 +1,18 @@
 ---
 - name: Load OS-specific user variables
-  ansible.builtin.include_vars: "{{ ansible_os_family }}.yml"
+  ansible.builtin.include_vars: "{{ ansible_facts.os_family }}.yml"
 
 - name: Ensure admin group exists
   ansible.builtin.group:
     name: "{{ sudo_group_name }}"
     state: present
 
-- name: Ensure admin user exists
+- name: Verify the administrator account already exists
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ admin_user }}"
+
+- name: Ensure existing administrator belongs to the sudo group
   ansible.builtin.user:
     name: "{{ admin_user }}"
     groups: "{{ sudo_group_name }}"

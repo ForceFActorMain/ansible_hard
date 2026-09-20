@@ -1,14 +1,14 @@
 ---
 - name: Create baseline directory
   ansible.builtin.file:
-    path: /root/hardening-baseline
+    path: "{{ hardening_baseline_dir }}"
     state: directory
     owner: root
     group: root
     mode: "0700"
 
 - name: Save package information on Debian-family
-  when: ansible_os_family == "Debian"
+  when: ansible_facts.os_family == "Debian"
   block:
     - name: Save package list before hardening on Debian-family
       ansible.builtin.command: dpkg -l
@@ -18,7 +18,7 @@
     - name: Write Debian package list
       ansible.builtin.copy:
         content: "{{ debian_all_pkgs.stdout }}"
-        dest: /root/hardening-baseline/packages.before.txt
+        dest: "{{ hardening_baseline_dir }}/packages.before.txt"
         mode: "0600"
 
     - name: Save manual package list before hardening on Debian-family
@@ -29,12 +29,12 @@
     - name: Write Debian manual package list
       ansible.builtin.copy:
         content: "{{ debian_manual_pkgs.stdout | split('\n') | sort | join('\n') }}"
-        dest: /root/hardening-baseline/manual-packages.before.txt
+        dest: "{{ hardening_baseline_dir }}/manual-packages.before.txt"
         mode: "0600"
 
 - name: Save package information on RedHat-family
-  when: ansible_os_family == "RedHat"
-  block:     
+  when: ansible_facts.os_family == "RedHat"
+  block:
     - name: Save package list before hardening on RedHat-family
       ansible.builtin.command: rpm -qa
       register: redhat_all_pkgs
@@ -43,7 +43,7 @@
     - name: Write RedHat package list
       ansible.builtin.copy:
         content: "{{ redhat_all_pkgs.stdout | split('\n') | sort | join('\n') }}"
-        dest: /root/hardening-baseline/packages.before.txt
+        dest: "{{ hardening_baseline_dir }}/packages.before.txt"
         mode: "0600"
 
     - name: Save manual package list before hardening on RedHat-family (user-installed)
@@ -55,7 +55,7 @@
     - name: Write RedHat manual package list
       ansible.builtin.copy:
         content: "{{ redhat_manual_pkgs.stdout }}"
-        dest: /root/hardening-baseline/manual-packages.before.txt
+        dest: "{{ hardening_baseline_dir }}/manual-packages.before.txt"
         mode: "0600"
       when: redhat_manual_pkgs.rc == 0
 
@@ -67,7 +67,7 @@
 - name: Write running services
   ansible.builtin.copy:
     content: "{{ running_services.stdout }}"
-    dest: /root/hardening-baseline/running-services.before.txt
+    dest: "{{ hardening_baseline_dir }}/running-services.before.txt"
     mode: "0600"
 
 - name: Get enabled services before hardening
@@ -78,7 +78,7 @@
 - name: Write enabled services
   ansible.builtin.copy:
     content: "{{ unit_files.stdout }}"
-    dest: /root/hardening-baseline/services.before.txt
+    dest: "{{ hardening_baseline_dir }}/services.before.txt"
     mode: "0600"
 
 # Безопасная проверка утилиты ss
@@ -97,7 +97,7 @@
 - name: Write listening ports
   ansible.builtin.copy:
     content: "{{ listening_ports.stdout }}"
-    dest: /root/hardening-baseline/listening-ports.before.txt
+    dest: "{{ hardening_baseline_dir }}/listening-ports.before.txt"
     mode: "0600"
   when: ss_check.rc == 0
 ...

@@ -1,36 +1,29 @@
 ---
-- name: Collect sysctl hardening values
-  ansible.builtin.shell: |
-    sysctl fs.suid_dumpable || true
-    sysctl fs.protected_hardlinks || true
-    sysctl fs.protected_symlinks || true
-    sysctl fs.protected_regular || true
-    sysctl fs.protected_fifos || true
-    sysctl kernel.randomize_va_space || true
-    sysctl kernel.dmesg_restrict || true
-    sysctl kernel.kptr_restrict || true
-    sysctl kernel.yama.ptrace_scope || true
-    sysctl kernel.perf_event_paranoid || true
-    sysctl kernel.sysrq || true
-    sysctl kernel.unprivileged_bpf_disabled || true
-    sysctl net.core.bpf_jit_harden || true
-    sysctl net.ipv4.ip_forward || true
-    sysctl net.ipv4.conf.all.accept_redirects || true
-    sysctl net.ipv4.conf.all.accept_source_route || true
-    sysctl net.ipv4.conf.all.send_redirects || true
-    sysctl net.ipv4.conf.all.rp_filter || true
-    sysctl net.ipv4.conf.all.log_martians || true
-    sysctl net.ipv4.tcp_syncookies || true
-  args:
-    executable: /bin/bash
-  register: sysctl_report
-  changed_when: false
+- name: Verify and record requested kernel settings
+  when: not ansible_check_mode
+  block:
+    - name: Check each requested sysctl value
+      ansible.builtin.command:
+        argv:
+          - sysctl
+          - -n
+          - "{{ item.split(' = ')[0] }}"
+      loop: >-
+        {{ lookup('ansible.builtin.file', role_path ~ '/../sysctl_hardening/templates/sysctl-hardening.conf.j2').splitlines()
+           | select('match', '^[a-z].* = .*') | list }}
+      register: sysctl_verification
+      changed_when: false
+      failed_when: >-
+        sysctl_verification.rc != 0 or
+        sysctl_verification.stdout | trim != item.split(' = ')[1]
 
-- name: Save sysctl hardening report
-  ansible.builtin.copy:
-    dest: /root/hardening-after/sysctl-hardening.after.txt
-    owner: root
-    group: root
-    mode: "0600"
-    content: "{{ sysctl_report.stdout }}"
-...
+    - name: Save verified sysctl values
+      ansible.builtin.copy:
+        dest: "{{ hardening_after_dir }}/sysctl-hardening.after.txt"
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          {% for result in sysctl_verification.results %}
+          {{ result.item.split(' = ')[0] }} = {{ result.stdout }}
+          {% endfor %}

@@ -1,0 +1,16 @@
+---
+- name: Detect legacy root crontab
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /var/spool/cron/crontabs/root
+    - /var/spool/cron/root
+  register: root_crontabs
+
+- name: Remove unsafe firewall flushing fallback from legacy crontab
+  ansible.builtin.lineinfile:
+    path: "{{ item.item }}"
+    regexp: '^(#Ansible: ANSIBLE_HARDENING_FALLBACK|.*nft flush ruleset \|\| .*iptables -F.*)$'
+    state: absent
+  loop: "{{ root_crontabs.results }}"
+  when: item.stat.exists

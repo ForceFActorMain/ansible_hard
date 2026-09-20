@@ -1,5 +1,3 @@
 ---
-- name: Reload sysctl
-  ansible.builtin.command: sysctl --system
-  changed_when: false
-...
+# Kept empty: runtime values are reconciled on every run, not only on notification.
+[]

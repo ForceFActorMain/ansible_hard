@@ -1,0 +1,26 @@
+---
+- name: Read live kernel settings on every run
+  ansible.builtin.command:
+    argv:
+      - sysctl
+      - -n
+      - "{{ item.split(' = ')[0] }}"
+  loop: >-
+    {{ lookup('ansible.builtin.file', role_path ~ '/templates/sysctl-hardening.conf.j2').splitlines()
+       | select('match', '^[a-z].* = .*') | list }}
+  loop_control:
+    label: "{{ item.split(' = ')[0] }}"
+  register: sysctl_live
+  changed_when: false
+
+- name: Restore only kernel settings that differ from the policy
+  ansible.builtin.command:
+    argv:
+      - sysctl
+      - -w
+      - "{{ item.item.split(' = ')[0] }}={{ item.item.split(' = ')[1] }}"
+  loop: "{{ sysctl_live.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stdout | trim != item.item.split(' = ')[1]
+  changed_when: true

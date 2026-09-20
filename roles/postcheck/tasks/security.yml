@@ -7,7 +7,7 @@
 
 - name: Save Fail2Ban status
   ansible.builtin.copy:
-    dest: /root/hardening-after/fail2ban-status.after.txt
+    dest: "{{ hardening_after_dir }}/fail2ban-status.after.txt"
     owner: root
     group: root
     mode: "0600"
@@ -22,7 +22,7 @@
 
 - name: Save AppArmor status
   ansible.builtin.copy:
-    dest: /root/hardening-after/apparmor-status.after.txt
+    dest: "{{ hardening_after_dir }}/apparmor-status.after.txt"
     owner: root
     group: root
     mode: "0600"
@@ -37,7 +37,7 @@
 
 - name: Save SELinux status
   ansible.builtin.copy:
-    dest: /root/hardening-after/selinux-status.after.txt
+    dest: "{{ hardening_after_dir }}/selinux-status.after.txt"
     owner: root
     group: root
     mode: "0600"
@@ -52,7 +52,7 @@
 
 - name: Save audit rules
   ansible.builtin.copy:
-    dest: /root/hardening-after/audit-rules.after.txt
+    dest: "{{ hardening_after_dir }}/audit-rules.after.txt"
     owner: root
     group: root
     mode: "0600"

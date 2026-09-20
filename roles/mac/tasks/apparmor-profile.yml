@@ -1,0 +1,22 @@
+---
+- name: Validate application profile filename
+  ansible.builtin.assert:
+    that:
+      - application_profile.name is match('^[a-zA-Z0-9_.-]+$')
+      - application_profile.content | length > 0
+
+- name: Validate and install application profile
+  ansible.builtin.copy:
+    content: "{{ application_profile.content }}"
+    dest: "/etc/apparmor.d/{{ application_profile.name }}"
+    owner: root
+    group: root
+    mode: '0644'
+    validate: apparmor_parser -Q -T %s
+  register: application_profile_file
+
+- name: Load changed application profile
+  ansible.builtin.command:
+    argv: [apparmor_parser, -r, "/etc/apparmor.d/{{ application_profile.name }}"]
+  changed_when: true
+  when: application_profile_file.changed

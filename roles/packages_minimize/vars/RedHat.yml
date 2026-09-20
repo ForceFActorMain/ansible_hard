@@ -1,6 +1,5 @@
 ---
 unneeded_packages_os:
-  - cloud-init
   - PackageKit
   - ModemManager
   - postfix
@@ -13,7 +12,6 @@ unneeded_packages_os:
   - make
 
 unneeded_services_os:
-  - cloud-init
   - packagekit
   - ModemManager
   - postfix

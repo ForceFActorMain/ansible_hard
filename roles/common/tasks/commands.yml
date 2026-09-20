@@ -1,9 +1,10 @@
 ---
 - name: Detect installed commands
-  ansible.builtin.command: "which {{ item }}"
+  ansible.builtin.shell: "command -v {{ item | quote }}"
   loop:
     - iptables
     - iptables-save
+    - ip6tables-save
     - nft
     - modprobe
     - update-initramfs
@@ -25,11 +26,6 @@
   ansible.builtin.set_fact:
     cmd_exists: "{{ cmd_exists | default({}) | combine({ item.item: (item.rc == 0) }) }}"
   loop: "{{ cmd_check.results }}"
+  loop_control:
+    label: "{{ item.item }}"
   changed_when: false
-
-- name: Gather package facts
-  ansible.builtin.package_facts:
-
-- name: Gather service facts
-  ansible.builtin.service_facts:
-...

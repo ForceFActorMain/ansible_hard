@@ -2,20 +2,31 @@
 - name: Show detected OS
   ansible.builtin.debug:
     msg:
-      - "Distribution: {{ ansible_distribution }}"
-      - "Version: {{ ansible_distribution_version }}"
-      - "OS family: {{ ansible_os_family }}"
-      - "Package manager: {{ ansible_pkg_mgr | default('unknown') }}"
+      - "Distribution: {{ ansible_facts.distribution }}"
+      - "Version: {{ ansible_facts.distribution_version }}"
+      - "OS family: {{ ansible_facts.os_family }}"
+      - "Package manager: {{ ansible_facts.pkg_mgr | default('unknown') }}"
 
 - name: Check supported OS family
   ansible.builtin.assert:
     that:
-      - ansible_os_family in ['Debian', 'RedHat']
+      - ansible_facts.os_family in ['Debian', 'RedHat']
     fail_msg: "Unsupported OS family. Supported: Debian-family and RedHat-family Linux."
 
 - name: Check init system
   ansible.builtin.assert:
     that:
-      - ansible_service_mgr == "systemd"
+      - ansible_facts.service_mgr == "systemd"
     fail_msg: "This playbook requires systemd."
-...
+
+- name: Restrict execution to tested distribution generations
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ansible_facts.distribution == 'Debian' and ansible_facts.distribution_major_version == '12') or
+        (ansible_facts.distribution == 'Ubuntu' and ansible_facts.distribution_version == '24.04') or
+        (ansible_facts.distribution in ['Rocky', 'AlmaLinux'] and ansible_facts.distribution_major_version in ['9', '10'])
+    fail_msg: "Supported scope: Debian 12, Ubuntu 24.04, Rocky/AlmaLinux 9/10. Other releases require adaptation and VM tests."
+
+- name: Remove obsolete periodic firewall fallback
+  ansible.builtin.import_tasks: remove-legacy-fallback.yml

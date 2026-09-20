@@ -1,0 +1,48 @@
+---
+- name: Exercise timed recovery of SSH and owned firewall on a disposable VM
+  hosts: "{{ host_targets }}"
+  become: true
+  gather_facts: true
+  serial: 1
+  tasks:
+    - name: Require explicit disruptive lab mode
+      ansible.builtin.assert:
+        that:
+          - lab_tests | default(false) | bool
+          - ansible_facts.virtualization_role == 'guest'
+          - ansible_user != 'root'
+
+    - name: Create lab recovery directory
+      ansible.builtin.tempfile:
+        state: directory
+        path: /root
+        prefix: hardening-lab-recovery-
+      register: lab_recovery
+
+    - name: Save SSH configuration and owned table
+      ansible.builtin.shell: |
+        set -eu
+        cp -a /etc/ssh/sshd_config {{ lab_recovery.path }}/sshd_config
+        echo 'add table inet hardening' > {{ lab_recovery.path }}/firewall.nft
+        echo 'delete table inet hardening' >> {{ lab_recovery.path }}/firewall.nft
+        nft list table inet hardening >> {{ lab_recovery.path }}/firewall.nft
+      changed_when: true
+
+    - name: Write exact lab recovery script
+      ansible.builtin.copy:
+        dest: "{{ lab_recovery.path }}/restore.sh"
+        mode: '0700'
+        content: |
+          #!/bin/sh
+          set -eu
+          cp -a {{ lab_recovery.path }}/sshd_config /etc/ssh/sshd_config
+          /usr/sbin/sshd -t
+          systemctl reload {{ 'ssh' if ansible_facts.os_family == 'Debian' else 'sshd' }}
+          nft -f {{ lab_recovery.path }}/firewall.nft
+          touch {{ lab_recovery.path }}/restored
+
+    - name: Run recovery scenarios independently
+      ansible.builtin.include_tasks: ../tests/vm/rollback-scenario.yml
+      loop: [ssh, firewall]
+      loop_control:
+        loop_var: recovery_scenario

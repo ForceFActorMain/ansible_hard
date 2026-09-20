@@ -1,31 +1,14 @@
 ---
-- name: Final SSH port migration
+- name: Guard unsupported SSH port migration
   hosts: "{{ host_targets }}"
-  become: true
-
-  vars:
-    new_ssh_port: 2026
-
+  gather_facts: false
   tasks:
-
-    - name: Configure SSH port
-      ansible.builtin.lineinfile:
-        path: /etc/ssh/sshd_config.d/99-hardening.conf
-        regexp: '^Port '
-        line: "Port {{ new_ssh_port }}"
-        create: true
-
-    - name: Validate SSH config
-      ansible.builtin.command: sshd -t
-      changed_when: false
-
-    - name: Restart SSH
-      ansible.builtin.service:
-        name: "{{ 'ssh' if ansible_os_family == 'Debian' else 'sshd' }}"
-        state: restarted
-
-    - name: Wait for new SSH port
-      ansible.builtin.wait_for:
-        port: "{{ new_ssh_port }}"
-        timeout: 30
-...
+    - name: Refuse incomplete SSH port migration
+      ansible.builtin.fail:
+        msg: >-
+          Automatic SSH port migration is not implemented safely.
+          It requires temporary firewall access to both ports, SELinux ssh_port_t
+          on RedHat, handling ssh.socket on Ubuntu, a new authenticated connection,
+          updating Fail2Ban/knockd and inventory, and only then closing the old port.
+          Use console access for migration; set ssh_port and ansible_port to the same
+          verified current port before running site.yml.

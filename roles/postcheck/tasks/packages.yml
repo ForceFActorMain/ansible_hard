@@ -1,7 +1,7 @@
 ---
 - name: Collect installed packages
   ansible.builtin.shell: |
-    {% if ansible_os_family == "Debian" %}
+    {% if ansible_facts.os_family == "Debian" %}
     dpkg -l
     {% else %}
     rpm -qa | sort
@@ -11,7 +11,7 @@
 
 - name: Save package list
   ansible.builtin.copy:
-    dest: /root/hardening-after/packages.after.txt
+    dest: "{{ hardening_after_dir }}/packages.after.txt"
     owner: root
     group: root
     mode: "0600"
@@ -19,7 +19,7 @@
 
 - name: Collect installed packages
   ansible.builtin.shell: |
-    {% if ansible_os_family == "Debian" %}
+    {% if ansible_facts.os_family == "Debian" %}
     apt-mark showmanual | sort
     {% else %}
     rpm -qa | sort
@@ -29,7 +29,7 @@
 
 - name: Save manual packages
   ansible.builtin.copy:
-    dest: /root/hardening-after/manual-packages.after.txt
+    dest: "{{ hardening_after_dir }}/manual-packages.after.txt"
     owner: root
     group: root
     mode: "0600"

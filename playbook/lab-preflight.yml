@@ -1,0 +1,13 @@
+---
+- name: Require a disposable VM for integration tests
+  hosts: "{{ host_targets }}"
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Require explicit lab mode and VM guest
+      ansible.builtin.assert:
+        that:
+          - lab_tests | default(false) | bool
+          - ansible_facts.virtualization_role == 'guest'
+          - ansible_user != 'root'
+        fail_msg: "Use a disposable VM with snapshot/console and -e lab_tests=true."
